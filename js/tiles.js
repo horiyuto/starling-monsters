@@ -211,7 +211,7 @@
       if (!up) R(g, '#00000030', 4, 3, 8, 1);
       if (side) R(g, look.hat, 9, 3, 3, 1);
     }
-    if (dir === 'right') { // 左向きを反転
+    if (dir === 'left') { // 横向きの原画は右向きなので、左向きは反転する
       const f = document.createElement('canvas'); f.width = f.height = TS;
       const fg = f.getContext('2d'); fg.translate(TS, 0); fg.scale(-1, 1); fg.drawImage(c, 0, 0);
       pcache[key] = f; return f;

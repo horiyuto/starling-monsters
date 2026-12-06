@@ -60,6 +60,8 @@ async function run() {
     i = await info();
     ok(i.map === 'town', '家を出て町に出られる', i);
     await shot('town');
+    const eyeX = await E(`(() => { const out = {}; for (const d of ['left', 'right']) { const g = SM.personImg(SM.LOOKS.hero, d, 0).getContext('2d'); for (let x = 0; x < 16; x++) { const p = g.getImageData(x, 6, 1, 1).data; if (p[0] === 42 && p[1] === 31 && p[2] === 61) out[d] = x; } } return out; })()`);
+    ok(eyeX.left < 8 && eyeX.right >= 8, '横向きの人物が 進む向きを むいている（目の位置）', eyeX);
     w = await walkTo(10, 0);
     await sleep(500);
     i = await info();
