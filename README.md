@@ -3,7 +3,9 @@
 星の あかりを たよりに いきものと なかよくなる、スマホのブラウザで遊べる育成RPGです。
 ともしび町の かなめ石の あかりが きえかけています。ほしくず洞で「ほしのかけら」を さがし、試練場で「あかりの印」を てにいれましょう。
 
-**▶ 今すぐ遊ぶ： https://horiyuto.github.io/starling-monsters/**（スマホ・PC のブラウザで 開くだけ）
+### [▶ 今すぐ遊ぶ](https://horiyuto.github.io/starling-monsters/)
+
+スマホでも PC でも、ブラウザで 上のリンクを ひらくだけで 遊べます。
 
 - 遊ぶ内容：草むらで であう → ランタンで なかまに する → 戦って 育てる → しんかさせる → ほこらや 試練場に ちょうせん
 - 画面は縦向き。スマホは画面の十字キーと A / B ボタンで、PC は キーボードで遊べます。
@@ -69,7 +71,7 @@ npm run balance     # 戦闘バランスの簡易シミュレーション
 
 ## 公開について（GitHub Pages）
 
-静的な HTML / CSS / JS だけで できており、パスは すべて 相対です。GitHub Pages（main ブランチの `/`）で https://horiyuto.github.io/starling-monsters/ に 公開しています。サブパスでも、`index.html` を 直接 ひらいても 動きます。`.nojekyll` も 入れてあります。外部の CDN や 通信は ありません。
+静的な HTML / CSS / JS だけで できており、パスは すべて 相対です。GitHub Pages（main ブランチの `/`）で [公開](https://horiyuto.github.io/starling-monsters/) しています。サブパスでも、`index.html` を 直接 ひらいても 動きます。`.nojekyll` も 入れてあります。外部の CDN や 通信は ありません。
 
 ## 内容はすべてオリジナル
 
