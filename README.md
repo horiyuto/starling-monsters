@@ -82,7 +82,7 @@ npm run balance     # 戦闘バランスの簡易シミュレーション
 ## 構成
 
 ```
-index.html / style.css   画面（canvas 160x144 を 整数倍で 拡大。ドットは くっきり）
+index.html / style.css   画面（論理解像度 320x288 ＝ 10x9 タイル × 32px。画面に合わせて くっきり拡大）
 js/                      ゲーム本体（グローバル名前空間 SM に 登録する 通常の script）
   core / creatures / content / rules   土台・いきもの・データ・計算式
   sprites / audio / tiles / maps       ドット絵・Web Audio の音楽・タイル・マップ

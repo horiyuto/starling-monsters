@@ -1,10 +1,10 @@
 (function (SM) {
   'use strict';
-  // 生き物のドット絵を look パラメーターから手続き的に描く（32×32、すべてオリジナル）
-  const N = 32, INK = '#1d1428';
+  // 生き物のドット絵を look パラメーターから手続き的に描く（32×32 の設計を 2 倍の細かさ 64×64 で出力、すべてオリジナル）
+  const N = 32, RES = 2, S = N * RES, INK = '#1d1428';
   const cache = new Map();
 
-  function mk() { const c = document.createElement('canvas'); c.width = c.height = N; return c; }
+  function mk() { const c = document.createElement('canvas'); c.width = c.height = S; return c; }
 
   function painter(g) {
     const P = {
@@ -153,7 +153,10 @@
 
     // ---- 顔 ----
     const ey = h.y + (h.flat ? 0 : -h.r * .08), ex = h.eyes;
-    const eye = (px) => { P.rect(Math.round(px - 1), Math.round(ey - 1.5), 2, 3, INK); P.rect(Math.round(px - 1), Math.round(ey - 1.5), 1, 1, '#ffffff'); };
+    const eye = (px) => {
+      const q = v => Math.round(v * 2) / 2;
+      P.rect(q(px - 0.75), q(ey - 1.25), 1.5, 2.5, INK); P.rect(q(px - 0.75), q(ey - 1.25), 1, 1, '#ffffff');
+    };
     eye(h.x - ex); eye(h.x + ex);
     if (x.has('blush') || L.b === 'round' || L.b === 'jelly') { P.ell(h.x - ex - 2, ey + 2.4, 1.6, 1, c3 + 'cc'); P.ell(h.x + ex + 2, ey + 2.4, 1.6, 1, c3 + 'cc'); }
     if (h.beak) P.poly([[h.x - 1.6, ey + 1.6], [h.x + 1.6, ey + 1.6], [h.x, ey + 4]], c3);
@@ -163,21 +166,33 @@
   }
 
   function finish(src, sil) {
-    // アルファで二値化し、1ドットの輪郭線を付ける
-    const g = src.getContext('2d'), d = g.getImageData(0, 0, N, N), a = d.data;
-    const solid = new Uint8Array(N * N);
-    for (let i = 0; i < N * N; i++) {
+    // アルファで二値化し、1 ドット(細かい 1px)の輪郭線と陰影を付ける
+    const g = src.getContext('2d'), d = g.getImageData(0, 0, S, S), a = d.data;
+    const solid = new Uint8Array(S * S);
+    for (let i = 0; i < S * S; i++) {
       if (a[i * 4 + 3] >= 110) { solid[i] = 1; a[i * 4 + 3] = 255; } else a[i * 4 + 3] = 0;
     }
-    const out = mk(), o = out.getContext('2d'), od = o.createImageData(N, N), b = od.data;
+    const at = (x, y) => x >= 0 && y >= 0 && x < S && y < S && solid[y * S + x];
+    const out = mk(), o = out.getContext('2d'), od = o.createImageData(S, S), b = od.data;
     const inkC = [0x1d, 0x14, 0x28];
-    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-      const i = y * N + x;
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+      const i = y * S + x;
       if (solid[i]) {
         if (sil) { b[i * 4] = 0x2a; b[i * 4 + 1] = 0x22; b[i * 4 + 2] = 0x3a; }
-        else { b[i * 4] = a[i * 4]; b[i * 4 + 1] = a[i * 4 + 1]; b[i * 4 + 2] = a[i * 4 + 2]; }
+        else {
+          let r = a[i * 4], gg = a[i * 4 + 1], bb = a[i * 4 + 2];
+          // 縁の内側 2px: 左上は明るく、右下は暗く
+          const dl = !at(x - 1, y) || !at(x, y - 1) || !at(x - 1, y - 1);
+          const dr = !at(x + 1, y) || !at(x, y + 1) || !at(x + 1, y + 1);
+          const dl2 = dl || !at(x - 2, y) || !at(x, y - 2);
+          const dr2 = dr || !at(x + 2, y) || !at(x, y + 2);
+          let f = 0;
+          if (dr) f = -0.22; else if (dr2) f = -0.1; else if (dl && !dr2) f = 0.16; else if (dl2 && !dr2) f = 0.07;
+          if (f < 0) { r *= 1 + f; gg *= 1 + f; bb *= 1 + f; } else if (f > 0) { r += (255 - r) * f; gg += (255 - gg) * f; bb += (255 - bb) * f; }
+          b[i * 4] = r; b[i * 4 + 1] = gg; b[i * 4 + 2] = bb;
+        }
         b[i * 4 + 3] = 255;
-      } else if ((x > 0 && solid[i - 1]) || (x < N - 1 && solid[i + 1]) || (y > 0 && solid[i - N]) || (y < N - 1 && solid[i + N])) {
+      } else if (at(x - 1, y) || at(x + 1, y) || at(x, y - 1) || at(x, y + 1)) {
         b[i * 4] = inkC[0]; b[i * 4 + 1] = inkC[1]; b[i * 4 + 2] = inkC[2]; b[i * 4 + 3] = 255;
       }
     }
@@ -189,12 +204,13 @@
     const key = id + (sil ? 's' : '');
     if (cache.has(key)) return cache.get(key);
     const c = mk(), g = c.getContext('2d');
+    g.scale(RES, RES);
     draw(g, SM.byId(id).look);
     const out = finish(c, !!sil);
     cache.set(key, out);
     return out;
   };
-  // 中心(x,y)に scale 倍で描く（ctx は任意の変換中でよい）
+  // 中心(x,y)に scale 倍で描く（ctx は任意の変換中でよい。大きさは論理単位）
   SM.drawSprite = function (ctx, id, x, y, scale, sil, flip) {
     const s = SM.sprite(id, sil), w = N * scale;
     const prev = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = false;

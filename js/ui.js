@@ -199,7 +199,8 @@
   ui.chip = (h, x, y, t) => {
     const T = SM.TYPES[t];
     h.fillStyle = T.dk; h.fillRect(x, y, 11, 10);
-    h.fillStyle = T.col; h.fillRect(x + 1, y + 1, 9, 8);
+    h.fillStyle = T.col; h.fillRect(x + 0.5, y + 0.5, 10, 9);
+    h.fillStyle = T.dk; h.fillRect(x + 0.5, y + 9, 10, 0.5); h.fillRect(x + 10, y + 0.5, 0.5, 9);
     gfx.text(h, T.name, x + 1.5, y + 1, '#1a1030');
   };
   const ST = { sleep: ['ねむ', '#9ab8ff'], burn: ['ほて', '#ff9a5a'] };

@@ -337,17 +337,17 @@
     const f = Math.floor(t / 500) & 1;
     const mw = M.w * TS, mh = M.h * TS;
     const cx = hero.px * TS + 8, cy = hero.py * TS + 8;
-    cam.x = mw <= W ? -Math.floor((W - mw) / 2) : clamp(Math.round(cx - W / 2), 0, mw - W);
-    cam.y = mh <= H ? -Math.floor((H - mh) / 2 * (1 - camPad)) : clamp(Math.round(cy - 64), 0, mh - H + Math.round(camPad * 28));
+    cam.x = mw <= W ? -SM.rnd((W - mw) / 2) : clamp(SM.rnd(cx - W / 2), 0, mw - W);
+    cam.y = mh <= H ? -SM.rnd((H - mh) / 2 * (1 - camPad)) : clamp(SM.rnd(cy - 64), 0, mh - H + Math.round(camPad * 28));
     const x0 = Math.max(0, Math.floor(cam.x / TS)), x1 = Math.min(M.w - 1, Math.floor((cam.x + W - 1) / TS));
     const y0 = Math.max(0, Math.floor(cam.y / TS)), y1 = Math.min(M.h - 1, Math.floor((cam.y + H - 1) / TS));
-    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) g.drawImage(SM.tileImg(tileAt(x, y), x, y, f), x * TS - cam.x, y * TS - cam.y);
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) g.drawImage(SM.tileImg(tileAt(x, y), x, y, f), x * TS - cam.x, y * TS - cam.y, TS, TS);
 
     const list = npcs.filter(visible);
     list.push(hero);
     list.sort((a, b) => (a.kind === 'item' ? -1 : 0) - (b.kind === 'item' ? -1 : 0) || a.py - b.py);
     for (const e of list) {
-      const sx = Math.round(e.px * TS - cam.x), sy = Math.round(e.py * TS - cam.y);
+      const sx = SM.rnd(e.px * TS - cam.x), sy = SM.rnd(e.py * TS - cam.y);
       if (sx < -TS || sx > W || sy < -TS * 2 || sy > H + TS) continue;
       if (e.kind === 'item') SM.drawSpark(g, sx, sy, t);
       else if (e.kind === 'starter') SM.drawSprite(g, e.def.sp, sx + 8, sy + 5, 0.5);

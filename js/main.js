@@ -5,7 +5,7 @@
   const A = () => SM.audio;
 
   const NAMES = [['ソラ', 'hero'], ['ヒカリ', 'heroF'], ['ミナト', 'hero'], ['ツムギ', 'heroF']];
-  const STARS = Array.from({ length: 44 }, (_, i) => [Math.floor(SM.hash(i, 1, 9) * W), Math.floor(SM.hash(i, 2, 9) * H), SM.hash(i, 3, 9) * 6.28]);
+  const STARS = Array.from({ length: 90 }, (_, i) => [Math.floor(SM.hash(i, 1, 9) * W * 2) / 2, Math.floor(SM.hash(i, 2, 9) * H * 2) / 2, SM.hash(i, 3, 9) * 6.28]);
   const SHOW = [[4, 32], [7, 80], [32, 128]];
 
   // ---------- タイトル画面 ----------
@@ -16,11 +16,13 @@
     drawWorld(g) {
       g.fillStyle = '#0d0a26'; g.fillRect(0, 0, W, H);
       g.fillStyle = '#17123a'; g.fillRect(0, 70, W, H - 70);
-      for (const [x, y, p] of STARS) {
-        g.fillStyle = Math.sin(tt / 450 + p) > 0.2 ? '#fff6c8' : '#5b50a8';
-        g.fillRect(x, y, 1, 1);
+      for (let i = 0; i < STARS.length; i++) {
+        const [x, y, p] = STARS[i], on = Math.sin(tt / 450 + p) > 0.2, big = i % 5 === 0;
+        g.fillStyle = on ? '#fff6c8' : '#5b50a8';
+        g.fillRect(x, y, big ? 1 : 0.5, big ? 1 : 0.5);
+        if (big && on) { g.fillStyle = '#9a8fe0'; g.fillRect(x - 0.5, y + 0.25, 2, 0.5); g.fillRect(x + 0.25, y - 0.5, 0.5, 2); }
       }
-      SHOW.forEach(([id, x], i) => SM.drawSprite(g, id, x, 62 + Math.round(Math.sin(tt / 520 + i * 2) * 2), 1));
+      SHOW.forEach(([id, x], i) => SM.drawSprite(g, id, x, 62 + SM.rnd(Math.sin(tt / 520 + i * 2) * 2), 1));
     },
     drawUI(h) {
       const glow = h.createRadialGradient(80, 26, 4, 80, 26, 70);

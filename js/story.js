@@ -118,12 +118,12 @@
     await SM.fadeTo(1, 500);
     await new Promise(res => {
       let t = 0;
-      const stars = Array.from({ length: 36 }, (_, i) => [Math.floor(SM.hash(i, 3, 5) * 160), Math.floor(SM.hash(i, 7, 5) * 144), SM.hash(i, 9, 5) * 6]);
+      const stars = Array.from({ length: 72 }, (_, i) => [Math.floor(SM.hash(i, 3, 5) * 320) / 2, Math.floor(SM.hash(i, 7, 5) * 288) / 2, SM.hash(i, 9, 5) * 6]);
       const L = {
         update(dt) { t += dt; },
         draw(h) {
           h.fillStyle = '#0d0a26'; h.fillRect(0, 0, 160, 144);
-          for (const [x, y, p] of stars) { h.fillStyle = Math.sin(t / 400 + p) > 0 ? '#fff6c8' : '#6a5ec0'; h.fillRect(x, y, 1, 1); }
+          for (let i = 0; i < stars.length; i++) { const [x, y, p] = stars[i]; h.fillStyle = Math.sin(t / 400 + p) > 0 ? '#fff6c8' : '#6a5ec0'; h.fillRect(x, y, i % 4 ? 0.5 : 1, i % 4 ? 0.5 : 1); }
           const a = Math.min(1, t / 900);
           h.globalAlpha = a;
           SM.gfx.text(h, 'あかりの印を てにいれた!', 80, 14, '#ffe45a', 9, 'center');

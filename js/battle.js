@@ -23,27 +23,73 @@
   };
   const ell = (g, cx, cy, rx, ry, col) => {
     g.fillStyle = col;
-    for (let dy = -ry; dy <= ry; dy++) { const w = Math.round(rx * Math.sqrt(1 - (dy * dy) / (ry * ry + 0.01))); g.fillRect(cx - w, cy + dy, w * 2, 1); }
+    for (let dy = -ry; dy < ry; dy += 0.5) {
+      const w = SM.rnd(rx * Math.sqrt(1 - ((dy + 0.25) * (dy + 0.25)) / (ry * ry)));
+      g.fillRect(cx - w, cy + dy, w * 2, 0.5);
+    }
   };
+  const hexRgb = h => { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
+  const mix = (a, b, k) => { const p = hexRgb(a), q = hexRgb(b); return 'rgb(' + p.map((v, i) => Math.round(v + (q[i] - v) * k)).join(',') + ')'; };
   function drawBackdrop(g) {
-    const th = THEMES[B.bg] || THEMES.grass;
-    for (let i = 0; i < 4; i++) { g.fillStyle = th.sky[i]; g.fillRect(0, i * 16, W, 17); }
+    const th = THEMES[B.bg] || THEMES.grass, shade = SM.px.shade;
+    // 空: 4 色の間をなめらかに 16 段へ
+    for (let i = 0; i < 16; i++) {
+      const f = i / 15 * 3, a = Math.min(3, Math.floor(f)), b = Math.min(3, a + 1);
+      g.fillStyle = mix(th.sky[a], th.sky[b], f - a); g.fillRect(0, i * 4, W, 4.5);
+    }
     g.fillStyle = th.far;
     if (th.hill) {
-      for (let x = 0; x < W; x++) { const y = 62 - Math.round(8 + 6 * Math.sin(x / 17) + 4 * Math.sin(x / 7 + 1)); g.fillRect(x, y, 1, 64 - y); }
+      for (let x = 0; x < W; x += 0.5) {
+        const y = SM.rnd(62 - (8 + 6 * Math.sin(x / 17) + 4 * Math.sin(x / 7 + 1)));
+        g.fillStyle = th.far; g.fillRect(x, y, 0.5, 64 - y);
+        g.fillStyle = shade(th.far, 0.22); g.fillRect(x, y, 0.5, 1);
+      }
+      for (let i = 0; i < 9; i++) { // 遠くの小さな木々
+        const x = 6 + i * 19 + Math.floor(SM.hash(i, 4, 2) * 8), y = 56 + Math.floor(SM.hash(i, 5, 2) * 3);
+        g.fillStyle = shade(th.far, -0.18); g.fillRect(x - 1.5, y - 4, 3, 4.5); g.fillRect(x - 1, y - 5.5, 2, 1.5);
+        g.fillStyle = shade(th.far, 0.1); g.fillRect(x - 1, y - 4, 0.5, 3.5);
+      }
     } else if (th.cave) {
-      for (let x = 0; x < W; x += 1) { const hh = 10 + Math.round(8 * Math.abs(Math.sin(x / 11)) + 6 * SM.hash(Math.floor(x / 9), 3, 7)); g.fillStyle = '#0a0720'; g.fillRect(x, 0, 1, hh); }
-      for (let i = 0; i < 16; i++) { g.fillStyle = i % 3 ? '#6a5aa8' : '#b9a8ff'; g.fillRect(Math.floor(SM.hash(i, 1, 9) * W), 30 + Math.floor(SM.hash(i, 2, 9) * 30), 1, 1); }
+      for (let x = 0; x < W; x += 0.5) {
+        const hh = SM.rnd(10 + 8 * Math.abs(Math.sin(x / 11)) + 6 * SM.hash(Math.floor(x / 9), 3, 7));
+        g.fillStyle = '#0a0720'; g.fillRect(x, 0, 0.5, hh);
+        g.fillStyle = '#1b1440'; g.fillRect(x, hh, 0.5, 1);
+      }
+      for (let i = 0; i < 22; i++) {
+        g.fillStyle = i % 3 ? '#6a5aa8' : '#b9a8ff';
+        g.fillRect(Math.floor(SM.hash(i, 1, 9) * W * 2) / 2, 30 + Math.floor(SM.hash(i, 2, 9) * 30 * 2) / 2, i % 4 ? 0.5 : 1, i % 4 ? 0.5 : 1);
+      }
       g.fillStyle = th.far; g.fillRect(0, 58, W, 6);
+      g.fillStyle = shade(th.far, 0.2); g.fillRect(0, 58, W, 0.5);
     } else {
       g.fillRect(0, 56, W, 8);
-      g.fillStyle = '#2a2250'; for (let x = 6; x < W; x += 28) { g.fillRect(x, 8, 10, 48); g.fillStyle = '#6a5ec0'; g.fillRect(x + 3, 12, 4, 4); g.fillStyle = '#2a2250'; }
+      for (let x = 6; x < W; x += 28) {
+        g.fillStyle = '#2a2250'; g.fillRect(x, 8, 10, 48);
+        g.fillStyle = '#3a3070'; g.fillRect(x, 8, 1.5, 48); g.fillRect(x - 1, 8, 12, 2); g.fillRect(x - 1, 54, 12, 2);
+        g.fillStyle = '#1a1438'; g.fillRect(x + 8.5, 8, 1.5, 48);
+        g.fillStyle = '#6a5ec0'; g.fillRect(x + 3, 12, 4, 4);
+        g.fillStyle = '#a99bff'; g.fillRect(x + 3.5, 12.5, 1.5, 1.5);
+      }
     }
+    // 地面: 帯と草の房
     g.fillStyle = th.g1; g.fillRect(0, 64, W, H - 64);
+    g.fillStyle = shade(th.g1, 0.14); g.fillRect(0, 64, W, 1);
     g.fillStyle = th.g2;
     for (let y = 64; y < H; y += 8) g.fillRect(0, y + 4, W, 2);
-    ell(g, POS.foe[0], 56, 34, 7, th.g2); ell(g, POS.foe[0], 55, 32, 6, th.plat);
-    ell(g, POS.me[0], 92, 38, 8, th.g2); ell(g, POS.me[0], 91, 36, 7, th.plat);
+    for (let i = 0; i < 46; i++) {
+      const x = Math.floor(SM.hash(i, 6, 3) * (W - 4)) + 0.5, y = 66 + Math.floor(SM.hash(i, 7, 3) * (H - 70));
+      g.fillStyle = shade(th.g2, -0.12); g.fillRect(x, y, 0.5, 1.5); g.fillRect(x + 1, y + 0.5, 0.5, 1); g.fillRect(x - 1, y + 0.5, 0.5, 1);
+      g.fillStyle = shade(th.g1, 0.16); g.fillRect(x, y - 0.5, 0.5, 0.5);
+    }
+    const pad = (p, y, rx, ry) => {
+      ell(g, p[0], y + 1.5, rx + 1, ry + 1, shade(th.g2, -0.3));
+      ell(g, p[0], y, rx, ry, th.g2);
+      ell(g, p[0], y - 1, rx - 2, ry - 1, th.plat);
+      ell(g, p[0], y - 1.5, rx - 6, ry - 2.5, shade(th.plat, 0.14));
+      g.fillStyle = shade(th.plat, 0.3); g.fillRect(p[0] - rx + 6, y - 1, 3, 0.5);
+    };
+    pad(POS.foe, 56, 34, 7);
+    pad(POS.me, 92, 38, 8);
   }
 
   // ---- 画面（スプライトと情報枠）----
@@ -65,32 +111,48 @@
     }
   }
   function drawLantern(h, x, y, tilt, glow, sc) {
-    h.save(); h.translate(Math.round(x), Math.round(y)); h.rotate(tilt); h.scale(sc || 1, sc || 1);
-    if (glow > 0) { h.globalAlpha = 0.35 * glow; h.fillStyle = '#ffe45a'; h.fillRect(-8, -9, 16, 18); h.globalAlpha = 1; }
-    h.fillStyle = '#3a2a50'; h.fillRect(-3, -8, 6, 2); h.fillRect(-1, -10, 2, 2);
-    h.fillStyle = '#6a4a8a'; h.fillRect(-4, -6, 8, 2); h.fillRect(-4, 4, 8, 2);
-    h.fillStyle = '#ffd23a'; h.fillRect(-3, -4, 6, 8);
-    h.fillStyle = '#fff6c0'; h.fillRect(-1, -2, 2, 4);
+    h.save(); h.translate(SM.rnd(x), SM.rnd(y)); h.rotate(tilt); h.scale(sc || 1, sc || 1);
+    if (glow > 0) {
+      const gr = h.createRadialGradient(0, -1, 2, 0, -1, 14);
+      gr.addColorStop(0, 'rgba(255,228,90,' + (0.55 * glow) + ')'); gr.addColorStop(1, 'rgba(255,228,90,0)');
+      h.fillStyle = gr; h.fillRect(-16, -16, 32, 32);
+    }
+    const R = (c, a, b, w, hh) => { h.fillStyle = c; h.fillRect(a, b, w, hh); };
+    R('#3a2a50', -1, -11, 2, 0.5); R('#3a2a50', -1.5, -10.5, 0.5, 1.5); R('#3a2a50', 1, -10.5, 0.5, 1.5);
+    R('#3a2a50', -3.5, -9, 7, 1.5); R('#6a4a8a', -3, -9, 6, 0.5);
+    R('#6a4a8a', -4, -7.5, 8, 1.5); R('#3a2a50', -4, -6.5, 8, 0.5);
+    R('#ffd23a', -3, -6, 6, 9); R('#e0a82a', 2, -6, 1, 9);
+    R('#fff0a0', -2, -5, 4, 7); R('#fff6c0', -1.5, -4, 3, 5); R('#ffffff', -0.5, -3, 1, 2.5);
+    R('#6a4a8a', -3.5, -6, 0.5, 9); R('#6a4a8a', 3, -6, 0.5, 9);
+    R('#6a4a8a', -4, 3, 8, 1.5); R('#8a6aaa', -4, 3, 8, 0.5); R('#3a2a50', -3.5, 4.5, 7, 1);
     h.restore();
   }
   function drawFx(h) {
+    const q = v => SM.rnd(v);
     for (const f of B.fx) {
       const [cx, cy] = [POS[f.side][0] + B.sp[f.side].dx, POS[f.side][1] + B.sp[f.side].dy];
       const k = f.k;
       h.fillStyle = f.col;
       if (f.kind === 'burst') {
-        for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + 0.4, r = 6 + k * 22, s = Math.max(1, Math.round(4 * (1 - k))); h.fillRect(Math.round(cx + Math.cos(a) * r - s / 2), Math.round(cy + Math.sin(a) * r - s / 2), s, s); }
-        h.globalAlpha = 1 - k; h.fillStyle = '#fff'; const q = Math.round(4 + k * 16); h.fillRect(cx - q, cy - 1, q * 2, 2); h.fillRect(cx - 1, cy - q, 2, q * 2); h.globalAlpha = 1;
+        for (let i = 0; i < 12; i++) {
+          const a = i * Math.PI / 6 + 0.4 + (i % 2) * 0.12, r = 5 + k * (i % 2 ? 18 : 25), s = Math.max(0.5, q(3.5 * (1 - k) * (i % 2 ? 0.7 : 1)));
+          h.fillRect(q(cx + Math.cos(a) * r - s / 2), q(cy + Math.sin(a) * r - s / 2), s, s);
+        }
+        h.globalAlpha = 1 - k; h.fillStyle = '#fff'; const w = q(4 + k * 16); h.fillRect(cx - w, cy - 0.5, w * 2, 1); h.fillRect(cx - 0.5, cy - w, 1, w * 2);
+        h.fillRect(cx - w * 0.5, cy - 0.25, w, 0.5); h.globalAlpha = 1;
       } else if (f.kind === 'up' || f.kind === 'down') {
         for (let i = 0; i < 3; i++) {
-          const yy = f.kind === 'up' ? cy + 18 - ((k * 30 + i * 9) % 30) : cy - 18 + ((k * 30 + i * 9) % 30), xx = cx - 14 + i * 14;
+          const yy = q(f.kind === 'up' ? cy + 18 - ((k * 30 + i * 9) % 30) : cy - 18 + ((k * 30 + i * 9) % 30)), xx = cx - 14 + i * 14;
           h.globalAlpha = 1 - Math.abs(0.5 - k) * 1.2;
-          for (let r = 0; r < 4; r++) h.fillRect(xx - r, yy + (f.kind === 'up' ? r : -r), r * 2 + 1, 1);
-          h.fillRect(xx, yy + (f.kind === 'up' ? 4 : -4), 1, 4 * (f.kind === 'up' ? 1 : -1));
+          for (let r = 0; r < 8; r++) { const hw = r * 0.5 + 0.5; h.fillRect(xx - hw, yy + (f.kind === 'up' ? r * 0.5 : -r * 0.5 - 0.5), hw * 2, 0.5); }
+          h.fillRect(xx - 0.5, f.kind === 'up' ? yy + 4 : yy - 8, 1, 4);
         }
         h.globalAlpha = 1;
       } else if (f.kind === 'heal') {
-        for (let i = 0; i < 6; i++) { const xx = cx - 18 + i * 7, yy = cy + 16 - ((k * 36 + i * 11) % 36); h.globalAlpha = 1 - k * 0.6; h.fillRect(xx - 1, yy, 3, 1); h.fillRect(xx, yy - 1, 1, 3); }
+        for (let i = 0; i < 8; i++) {
+          const xx = q(cx - 18 + i * 5.2), yy = q(cy + 16 - ((k * 36 + i * 9) % 36)), s = i % 2 ? 0.5 : 1;
+          h.globalAlpha = 1 - k * 0.6; h.fillRect(xx - s, yy, s * 2 + 0.5, 0.5); h.fillRect(xx, yy - s, 0.5, s * 2 + 0.5);
+        }
         h.globalAlpha = 1;
       } else if (f.kind === 'zz') {
         for (let i = 0; i < 2; i++) gfx.text(h, 'z', cx + 10 + i * 8, cy - 18 - k * 14 - i * 8, '#cfd8ff', 8 + i * 3);

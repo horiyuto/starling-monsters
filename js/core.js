@@ -2,7 +2,9 @@
   'use strict';
   // 共通の土台：乱数・入力・画面・補間アニメ・メインループ
   SM.VERSION = '1.0.0';
-  SM.W = 160; SM.H = 144; SM.TS = 16; // 論理解像度（ゲーム画面は 10×9 タイル）
+  SM.W = 160; SM.H = 144; SM.TS = 16; // 論理サイズ（ゲーム画面は 10×9 タイル）
+  SM.RES = 2; // 論理1を何ドットで描くか（2 = 実際のドットは 320×288）
+  SM.rnd = v => Math.round(v * SM.RES) / SM.RES; // 細かいドットの格子にそろえる
   SM.FONT = '"Hiragino Kaku Gothic ProN","Hiragino Sans","Yu Gothic UI","Yu Gothic","Meiryo","Noto Sans JP","Noto Sans CJK JP","MS Gothic",sans-serif';
   SM.cfg = { speed: 2, bgm: true, sfx: true, fast: false, walk: 1 }; // speed=文字送り(1〜3) fast=テスト用の即時表示 walk=歩く速さの倍率
 
@@ -157,26 +159,45 @@
     init(canvas) {
       this.cv = canvas;
       this.h = canvas.getContext('2d');
-      this.lo = document.createElement('canvas'); this.lo.width = SM.W; this.lo.height = SM.H;
+      // 世界は RES 倍の細かさ（半ドット単位）で描く。論理座標はこれまでと同じ 160×144
+      const R = SM.RES;
+      this.lo = document.createElement('canvas'); this.lo.width = SM.W * R; this.lo.height = SM.H * R;
       this.g = this.lo.getContext('2d');
       this.g.imageSmoothingEnabled = false;
+      this.mid = document.createElement('canvas');
       this.resize();
     },
     resize() {
-      const host = this.cv.parentElement, dpr = Math.max(1, globalThis.devicePixelRatio || 1);
+      const host = this.cv.parentElement, dpr = Math.max(1, globalThis.devicePixelRatio || 1), R = SM.RES;
       const aw = Math.max(80, host.clientWidth), ah = Math.max(72, host.clientHeight);
-      let s = Math.min(aw / SM.W, ah / SM.H) * dpr;
-      const fl = Math.floor(s);
-      if (s - fl < 0.5 && fl >= 1) s = fl; // 端数が小さければ整数倍、大きければ少し拡大してすき間を減らす
-      this.s = Math.max(1, s);
-      this.cv.width = Math.round(SM.W * this.s); this.cv.height = Math.round(SM.H * this.s);
+      // sh: 細かいドット1つあたりの実ピクセル数
+      let sh = Math.min(aw / (SM.W * R), ah / (SM.H * R)) * dpr;
+      if (sh >= 1 && Math.abs(sh - Math.round(sh)) < 0.08) sh = Math.round(sh);
+      this.sh = Math.max(1, sh);
+      this.s = this.sh * R; // 論理1あたりの実ピクセル数
+      this.cv.width = Math.round(SM.W * R * this.sh); this.cv.height = Math.round(SM.H * R * this.sh);
       this.cv.style.width = (this.cv.width / dpr) + 'px'; this.cv.style.height = (this.cv.height / dpr) + 'px';
       this.g.imageSmoothingEnabled = false;
     },
     present() {
-      const h = this.h; h.setTransform(1, 0, 0, 1, 0, 0);
-      h.imageSmoothingEnabled = false;
-      h.drawImage(this.lo, 0, 0, SM.W, SM.H, SM.fx.sx * this.s, SM.fx.sy * this.s, this.cv.width, this.cv.height);
+      const h = this.h, lo = this.lo, sh = this.sh;
+      h.setTransform(1, 0, 0, 1, 0, 0);
+      const dx = SM.fx.sx * this.s, dy = SM.fx.sy * this.s;
+      if (sh === Math.round(sh)) {
+        h.imageSmoothingEnabled = false;
+        h.drawImage(lo, 0, 0, lo.width, lo.height, dx, dy, this.cv.width, this.cv.height);
+      } else {
+        // 端数の倍率でもドットがにじまず揃うよう、いったん整数倍に拡大してから縮める
+        const k = Math.ceil(sh), m = this.mid;
+        if (m.width !== lo.width * k || m.height !== lo.height * k) { m.width = lo.width * k; m.height = lo.height * k; }
+        const mg = m.getContext('2d');
+        mg.imageSmoothingEnabled = false;
+        mg.drawImage(lo, 0, 0, lo.width, lo.height, 0, 0, m.width, m.height);
+        h.imageSmoothingEnabled = true;
+        if ('imageSmoothingQuality' in h) h.imageSmoothingQuality = 'high';
+        h.drawImage(m, 0, 0, m.width, m.height, dx, dy, this.cv.width, this.cv.height);
+        h.imageSmoothingEnabled = false;
+      }
       h.setTransform(this.s, 0, 0, this.s, 0, 0);
     },
     text(c, str, x, y, col, size, align) {
@@ -188,23 +209,40 @@
     textW(str, size) {
       const c = this.h; c.save(); c.font = '700 ' + (size || 8) + 'px ' + SM.FONT; const w = c.measureText(str).width; c.restore(); return w;
     },
+    // 枠：半ドット(細かいドット1つ)の線を二重に重ねる
     box(c, x, y, w, h, o) {
       o = o || {};
-      c.fillStyle = o.edge || '#f4e6a6';
-      c.fillRect(x + 1, y, w - 2, h); c.fillRect(x, y + 1, w, h - 2);
-      c.fillStyle = o.bg || '#15122f';
-      c.fillRect(x + 2, y + 1, w - 4, h - 2); c.fillRect(x + 1, y + 2, w - 2, h - 4);
+      const q = 1 / SM.RES;
+      const ring = (col, i) => {
+        c.fillStyle = col;
+        const X = x + i, Y = y + i, W2 = w - 2 * i, H2 = h - 2 * i;
+        c.fillRect(X + q, Y, W2 - 2 * q, H2); c.fillRect(X, Y + q, W2, H2 - 2 * q);
+      };
+      const bg = o.bg || '#15122f';
+      ring(o.edge || '#f4e6a6', 0);
+      ring(bg, q);
+      ring(o.in || '#3d3480', 2 * q);
+      ring(bg, 3 * q);
       c.fillStyle = o.in || '#3d3480';
-      c.fillRect(x + 2, y + 2, w - 4, 1);
+      c.fillRect(x + 4 * q, y + 5 * q, w - 8 * q, q);
     },
     bar(c, x, y, w, frac, col, bg) {
+      const q = 1 / SM.RES, n = Math.max(frac > 0 ? q : 0, Math.round(w * SM.clamp(frac, 0, 1) / q) * q);
+      c.fillStyle = '#0b0a1c'; c.fillRect(x - q, y - q, w + 2 * q, 3 + 2 * q);
       c.fillStyle = bg || '#2a2552'; c.fillRect(x, y, w, 3);
-      c.fillStyle = col; c.fillRect(x, y, Math.max(frac > 0 ? 1 : 0, Math.round(w * SM.clamp(frac, 0, 1))), 3);
+      if (n > 0) {
+        c.fillStyle = col; c.fillRect(x, y, n, 3);
+        c.fillStyle = 'rgba(255,255,255,.38)'; c.fillRect(x, y, n, q);
+        c.fillStyle = 'rgba(0,0,0,.26)'; c.fillRect(x, y + 3 - q, n, q);
+      }
     },
     tri(c, x, y, col, dir) {
-      c.fillStyle = col; c.beginPath();
-      if (dir === 'down') { c.moveTo(x, y); c.lineTo(x + 5, y); c.lineTo(x + 2.5, y + 3); } else { c.moveTo(x, y); c.lineTo(x + 3, y + 2.5); c.lineTo(x, y + 5); }
-      c.closePath(); c.fill();
+      const q = 1 / SM.RES;
+      c.fillStyle = col;
+      for (let i = 0; i < 6; i++) {
+        const len = Math.max(q, Math.round(5 * (1 - i / 6) / q) * q), off = (5 - len) / 2;
+        if (dir === 'down') c.fillRect(x + off, y + i * q, len, q); else c.fillRect(x + i * q, y + off, q, len);
+      }
     }
   };
 
@@ -220,7 +258,7 @@
   };
   SM.render = () => {
     const g = gfx.g;
-    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.setTransform(SM.RES, 0, 0, SM.RES, 0, 0);
     g.fillStyle = '#0b0a1c'; g.fillRect(0, 0, SM.W, SM.H);
     if (SM.scene && SM.scene.drawWorld) SM.scene.drawWorld(g);
     gfx.present();
