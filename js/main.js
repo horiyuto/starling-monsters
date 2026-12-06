@@ -1,0 +1,144 @@
+(function (SM) {
+  'use strict';
+  // 起動：タイトル画面、なまえ選び、はじめから／つづきから、テスト用のフック。
+  const ui = SM.ui, world = SM.world, gfx = SM.gfx, W = SM.W, H = SM.H;
+  const A = () => SM.audio;
+
+  const NAMES = [['ソラ', 'hero'], ['ヒカリ', 'heroF'], ['ミナト', 'hero'], ['ツムギ', 'heroF']];
+  const STARS = Array.from({ length: 44 }, (_, i) => [Math.floor(SM.hash(i, 1, 9) * W), Math.floor(SM.hash(i, 2, 9) * H), SM.hash(i, 3, 9) * 6.28]);
+  const SHOW = [[4, 32], [7, 80], [32, 128]];
+
+  // ---------- タイトル画面 ----------
+  let tt = 0;
+  const title = {
+    enter() { tt = 0; },
+    update(dt) { tt += dt; },
+    drawWorld(g) {
+      g.fillStyle = '#0d0a26'; g.fillRect(0, 0, W, H);
+      g.fillStyle = '#17123a'; g.fillRect(0, 70, W, H - 70);
+      for (const [x, y, p] of STARS) {
+        g.fillStyle = Math.sin(tt / 450 + p) > 0.2 ? '#fff6c8' : '#5b50a8';
+        g.fillRect(x, y, 1, 1);
+      }
+      SHOW.forEach(([id, x], i) => SM.drawSprite(g, id, x, 62 + Math.round(Math.sin(tt / 520 + i * 2) * 2), 1));
+    },
+    drawUI(h) {
+      const glow = h.createRadialGradient(80, 26, 4, 80, 26, 70);
+      glow.addColorStop(0, 'rgba(255,228,90,0.22)'); glow.addColorStop(1, 'rgba(255,228,90,0)');
+      h.fillStyle = glow; h.fillRect(0, 0, W, 90);
+      gfx.text(h, '星灯り', 81, 9, '#7a5a10', 22, 'center');
+      gfx.text(h, '星灯り', 80, 8, '#ffe45a', 22, 'center');
+      gfx.text(h, 'モンスターズ', 81, 33, '#3d3480', 13, 'center');
+      gfx.text(h, 'モンスターズ', 80, 32, '#fff', 13, 'center');
+    }
+  };
+
+  // ---------- はじめる ----------
+  async function startGame(state, isNew) {
+    await SM.fadeTo(1, SM.cfg.fast ? 30 : 350);
+    SM.state = state;
+    world.enter(state.map, state.x, state.y, state.dir);
+    await SM.fadeTo(0, SM.cfg.fast ? 30 : 450);
+    if (isNew) await SM.story.intro();
+  }
+
+  async function pickName() {
+    const under = h => {
+      gfx.text(h, 'あなたの なまえを えらんでください', 80, 70, '#fff', 8, 'center');
+    };
+    for (;;) {
+      const i = await ui.list({ items: NAMES.map(n => n[0]), x: 52, y: 84, w: 56, rows: 4, under, cancel: true });
+      if (i < 0) return null;
+      const [name, look] = NAMES[i];
+      const yes = await ui.ask(name + 'で よろしいですか?');
+      if (yes === 0) return { name, look };
+    }
+  }
+
+  async function titleMenu() {
+    let sel = 0;
+    for (;;) {
+      const has = SM.save.exists();
+      const items = [];
+      if (has) items.push({ k: 'cont', t: 'つづきから' });
+      items.push({ k: 'new', t: 'はじめから' }, { k: 'cfg', t: 'せってい' });
+      const i = await ui.list({ items: items.map(q => q.t), x: 46, y: 92, w: 68, rows: 3, start: sel, cancel: false });
+      sel = i;
+      const k = items[i].k;
+      if (k === 'cfg') { await ui.settings(() => SM.save.saveSettings()); continue; }
+      if (k === 'cont') {
+        const s = SM.save.load();
+        if (s) { await startGame(s, false); return; }
+        await ui.say('きろくを よみこめなかった…');
+        continue;
+      }
+      if (has) {
+        const yes = await ui.ask('きろくが のこっています。\nけして はじめから あそびますか?', ['はい', 'いいえ']);
+        if (yes !== 0) continue;
+      }
+      const p = await pickName();
+      if (!p) continue;
+      SM.save.clear();
+      await startGame(SM.newState(p.name, p.look), true);
+      return;
+    }
+  }
+
+  // ---------- テスト用のフック（ゲームの動きには影響しない） ----------
+  SM.test = {
+    state: () => SM.state,
+    info: () => world.info(),
+    // いまの位置から (tx,ty) までの歩き方。ワープ・トリガー・くさむら以外を通る道を優先する
+    path(tx, ty, opt) {
+      const m = world.map, h = world.hero, avoid = new Set();
+      opt = opt || {};
+      for (const w of m.warps) for (let y = w.y; y < w.y + w.h; y++) for (let x = w.x; x < w.x + w.w; x++) avoid.add(x + ',' + y);
+      for (const q of m.triggers) for (let y = q.y; y < q.y + q.h; y++) for (let x = q.x; x < q.x + q.w; x++) avoid.add(x + ',' + y);
+      const key = (x, y) => x + ',' + y, start = key(h.x, h.y), prev = { [start]: null }, q = [[h.x, h.y]];
+      const grass = (x, y) => { const c = world.tileAt(x, y); return c === ',' || c === ':'; };
+      while (q.length) {
+        const [x, y] = q.shift();
+        if (x === tx && y === ty) break;
+        for (const d of ['up', 'down', 'left', 'right']) {
+          const [dx, dy] = world.DV[d], nx = x + dx, ny = y + dy, k = key(nx, ny);
+          if (k in prev || world.blocked(nx, ny, h)) continue;
+          const goal = nx === tx && ny === ty;
+          if (!goal && avoid.has(k)) continue;
+          if (!goal && opt.noGrass && grass(nx, ny)) continue;
+          prev[k] = [x, y, d]; q.push([nx, ny]);
+        }
+      }
+      const g = key(tx, ty);
+      if (!(g in prev)) return null;
+      const out = [];
+      for (let c = prev[g]; c; c = prev[key(c[0], c[1])]) out.unshift(c[2]);
+      return out;
+    },
+    tp(x, y, dir) { world.heroStand(x, y, dir); },
+    config(o) { Object.assign(SM.cfg, o); },
+    seed(n) { SM.rng.seed(n); }
+  };
+
+  // ---------- 起動 ----------
+  function boot() {
+    const cv = document.getElementById('game');
+    gfx.init(cv);
+    SM.save.loadSettings();
+    A().setSfx(SM.cfg.sfx); A().setBgm(SM.cfg.bgm);
+    SM.bindKeys(); SM.bindPad();
+    const fit = () => gfx.resize();
+    addEventListener('resize', fit);
+    addEventListener('orientationchange', fit);
+    if (globalThis.ResizeObserver) new ResizeObserver(fit).observe(cv.parentElement);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) { SM.input.releaseAll(); A().suspend(); } else A().resume();
+    });
+    SM.setScene(title);
+    A().music('title');
+    SM.start();
+    titleMenu();
+  }
+
+  const go = () => { try { boot(); } catch (e) { console.error(e); const m = document.getElementById('err'); if (m) { m.hidden = false; m.textContent = '起動に失敗しました: ' + e.message; } } };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();
+})(globalThis.SM = globalThis.SM || {});

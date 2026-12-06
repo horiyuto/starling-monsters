@@ -1,0 +1,85 @@
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body {
+  margin: 0; height: 100%; overflow: hidden; background: #0b0a1c; color: #cfc7ff;
+  overscroll-behavior: none; touch-action: none;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+  font-family: "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Yu Gothic UI", "Yu Gothic", Meiryo, "Noto Sans JP", sans-serif;
+}
+body { position: fixed; inset: 0; }
+
+#app {
+  --pad: clamp(104px, min(34vw, 22dvh), 190px);
+  height: 100vh; height: 100dvh; width: 100%;
+  display: flex; flex-direction: column;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
+#screen {
+  flex: 1 1 0; min-height: 0; min-width: 0; position: relative; overflow: hidden;
+  display: flex; align-items: center; justify-content: center;
+}
+canvas#game {
+  display: block; touch-action: none;
+  image-rendering: pixelated; image-rendering: crisp-edges;
+  background: #0b0a1c; box-shadow: 0 0 0 2px #2a2552, 0 0 24px #000;
+}
+
+#controls {
+  flex: 0 0 auto; position: relative; display: flex; align-items: center; justify-content: space-between;
+  padding: 8px 14px 14px; gap: 8px;
+}
+
+/* 十字キー */
+#dpad {
+  position: relative; width: var(--pad); height: var(--pad); touch-action: none; flex: 0 0 auto;
+}
+#dpad > * { position: absolute; pointer-events: none; }
+#dpad .arm { background: #2c2766; border: 2px solid #4a43a0; }
+#dpad .up    { left: 34%; top: 0;   width: 32%; height: 40%; border-radius: 10px 10px 0 0; }
+#dpad .down  { left: 34%; bottom: 0; width: 32%; height: 40%; border-radius: 0 0 10px 10px; }
+#dpad .left  { top: 34%; left: 0;   width: 40%; height: 32%; border-radius: 10px 0 0 10px; }
+#dpad .right { top: 34%; right: 0;  width: 40%; height: 32%; border-radius: 0 10px 10px 0; }
+#dpad .hub   { left: 34%; top: 34%; width: 32%; height: 32%; background: #2c2766; }
+#dpad .arm::after { content: ""; position: absolute; left: 50%; top: 50%; border: 7px solid transparent; transform: translate(-50%, -50%); }
+#dpad .up::after    { border-bottom-color: #8a82e0; border-top-width: 0; margin-top: -2px; }
+#dpad .down::after  { border-top-color: #8a82e0; border-bottom-width: 0; margin-top: 2px; }
+#dpad .left::after  { border-right-color: #8a82e0; border-left-width: 0; margin-left: -2px; }
+#dpad .right::after { border-left-color: #8a82e0; border-right-width: 0; margin-left: 2px; }
+#dpad.d-up .up, #dpad.d-down .down, #dpad.d-left .left, #dpad.d-right .right { background: #5a4fd0; border-color: #ffe45a; }
+
+/* A / B / MENU */
+#ab { display: flex; gap: 10px; align-items: flex-end; flex: 0 0 auto; transform: rotate(-12deg); }
+#ab button {
+  width: calc(var(--pad) * 0.46); height: calc(var(--pad) * 0.46); min-width: 54px; min-height: 54px;
+  border-radius: 50%; border: 3px solid #14102e; color: #fff; font: 800 20px/1 sans-serif;
+  background: #d8566e; box-shadow: 0 4px 0 #7d2c3c; touch-action: none; padding: 0;
+}
+#ab #btn-b { background: #e8a23c; box-shadow: 0 4px 0 #8b5a14; margin-bottom: -14px; }
+#ab button.on { transform: translateY(3px); box-shadow: 0 1px 0 #000; filter: brightness(1.25); }
+
+#mid { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); }
+#btn-menu {
+  height: 30px; padding: 0 12px; border-radius: 15px; border: 2px solid #4a43a0; background: #2c2766; color: #cfc7ff;
+  font: 700 11px/1 sans-serif; letter-spacing: 1px; touch-action: none;
+}
+#btn-menu.on { background: #5a4fd0; border-color: #ffe45a; }
+
+#hint { display: none; margin: 0; padding: 6px 12px 10px; text-align: center; font-size: 12px; color: #8c85c0; }
+#err { padding: 8px 12px; background: #6a1d2d; color: #fff; font-size: 13px; }
+.noscript { padding: 12px; }
+
+/* パソコン：画面上のボタンは隠し、キー操作の説明を出す */
+@media (hover: hover) and (pointer: fine) {
+  #controls { display: none; }
+  #hint { display: block; }
+}
+
+/* スマホを横にしたとき：左に十字、右にA/B */
+@media (orientation: landscape) and (max-height: 540px) and (pointer: coarse) {
+  #app { display: grid; grid-template-columns: auto 1fr auto; grid-template-rows: 1fr; --pad: clamp(100px, 40dvh, 170px); }
+  #controls { display: contents; }
+  #screen { grid-column: 2; grid-row: 1; }
+  #dpad { grid-column: 1; grid-row: 1; align-self: center; margin: 0 8px 0 18px; }
+  #ab { grid-column: 3; grid-row: 1; align-self: center; margin: 0 18px 0 8px; }
+  #mid { position: fixed; top: calc(env(safe-area-inset-top) + 6px); right: calc(env(safe-area-inset-right) + 10px); left: auto; bottom: auto; transform: none; }
+}

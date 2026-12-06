@@ -1,0 +1,14 @@
+{
+  "name": "starling-monsters",
+  "version": "0.1.0",
+  "private": true,
+  "description": "星灯りモンスターズ - ブラウザで遊べるオリジナルのいきもの育成RPG",
+  "scripts": {
+    "test": "node tests/rules.test.mjs && node tests/e2e.mjs && node tests/e2e-story.mjs",
+    "test:unit": "node tests/rules.test.mjs",
+    "test:e2e": "node tests/e2e.mjs && node tests/e2e-story.mjs",
+    "mapcheck": "node tests/mapcheck.mjs",
+    "balance": "node tests/balance.mjs",
+    "serve": "node tests/serve.mjs"
+  }
+}

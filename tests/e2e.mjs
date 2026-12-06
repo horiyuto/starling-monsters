@@ -1,0 +1,214 @@
+// ブラウザ通し試験：起動 → 会話 → 御三家えらび → 草むら遭遇 → 捕獲 → レベルアップ → 記録 → 再読み込み → つづきから
+// 実行: node tests/e2e.mjs   （Chrome が必要。見つからなければスキップ）
+import { serve } from './serve.mjs';
+import { launch, hasChrome, sleep } from './cdp.mjs';
+import { ok, step, counts, HELPERS, makeCtx } from './harness.mjs';
+import path from 'node:path';
+import { pathToFileURL, fileURLToPath } from 'node:url';
+
+if (!hasChrome()) { console.log('e2e: Chrome が見つからないのでスキップします（CHROME_PATH で指定できます）'); process.exit(0); }
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const SHOTS = process.env.SHOTS || '';
+const tally = counts();
+
+async function run() {
+  const { server, port } = await serve();
+  const b = await launch({ width: 420, height: 860 });
+  const { E, shot, st, info, A, waitFor, mashToControl, walkTo, faceTalk } = makeCtx(b, SHOTS);
+
+  try {
+    await b.mobile(390, 780);
+
+    // ---------- 起動（タイトル） ----------
+    step('起動とタイトル');
+    await b.goto(`http://127.0.0.1:${port}/index.html`);
+    await waitFor('!!(globalThis.SM && SM.test && SM.scene)', 8000, 'ゲーム起動');
+    await E('localStorage.clear()');
+    await E(HELPERS);
+    await E('SM.test.config({ fast: true, walk: 1, speed: 2 })');
+    await sleep(300);
+    ok(await E('document.getElementById("controls").getBoundingClientRect().height > 40'), 'スマホ表示で十字キー・ボタンが見える');
+    ok(await E('document.documentElement.scrollHeight <= innerHeight + 1 && document.documentElement.scrollWidth <= innerWidth + 1'), 'ページがスクロールしない');
+    await shot('title');
+
+    // 画面上の A ボタン（タッチ）で「はじめから」
+    const r = await E('(() => { const r = document.getElementById("btn-a").getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()');
+    await b.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: r[0], y: r[1], id: 1 }] });
+    await sleep(60);
+    await b.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await sleep(250);
+    await shot('name');
+    await A(); await sleep(200); // ソラ
+    await A(); await sleep(200); // はい
+    await mashToControl();
+    let s = await st(), i = await info();
+    ok(s.name === 'ソラ' && i.map === 'house', '名前を決めて、家の中から はじまる', { name: s.name, map: i.map });
+
+    // ---------- 会話 ----------
+    step('おかあさんと会話');
+    await faceTalk('right');
+    await shot('talk');
+    await mashToControl();
+    s = await st();
+    ok(s.bag.drop1 === 3, 'ほしのしずくを3こ もらえる', s.bag);
+
+    // ---------- 町をあるいて研究所へ ----------
+    step('家 → 町 → 星読堂');
+    let w = await walkTo(3, 6);
+    await waitFor('SM.test.info().map === "town" && SM.test.info().control');
+    i = await info();
+    ok(i.map === 'town', '家を出て町に出られる', i);
+    await shot('town');
+    w = await walkTo(10, 0);
+    await sleep(500);
+    i = await info();
+    ok(i.map === 'town', 'はじめの1ぴきを もらう前は 道路へ出られない（ガード）', i);
+    await mashToControl();
+    w = await walkTo(16, 5);
+    await waitFor('SM.test.info().map === "lab" && SM.test.info().control');
+    await shot('lab');
+
+    // ---------- はじめの1ぴきをえらぶ ----------
+    step('はじめの1ぴきを えらぶ');
+    w = await walkTo(3, 4);
+    await E(`T.turn('up')`);
+    await b.tap('KeyZ', 30); await sleep(150);
+    await shot('starter');
+    await mashToControl();
+    s = await st();
+    ok(s.party.length === 1 && s.party[0].sp === 4 && s.flags.starter, 'ホシトカゲが なかまに なった', s.party.map(m => m.sp));
+    ok(s.bag.lantern === 5 && s.bag.note === 1, 'ランタンと ほしノートを もらえる', s.bag);
+
+    // ---------- 町から1ばんどうろへ ----------
+    step('ひだまり道へ');
+    w = await walkTo(5, 7);
+    await E(`T.walk(['down'])`);
+    await waitFor('SM.test.info().map === "town" && SM.test.info().control');
+    w = await walkTo(10, 0);
+    await waitFor('SM.test.info().map === "route1" && SM.test.info().control');
+    await shot('route1');
+    ok((await info()).map === 'route1', 'ひだまり道に出られる');
+
+    // ---------- 草むらで遭遇 → 捕獲 ----------
+    step('草むらで 野生と であう');
+    await E('SM.test.seed(11)');
+    await walkTo(10, 22);
+    let met = false, guard = 0;
+    while (!met && guard++ < 300) {
+      const dirs = guard % 2 ? ['right'] : ['left'];
+      await E(`T.walk(${JSON.stringify(dirs)})`);
+      met = await E('!!SM.battle.B');
+    }
+    ok(met, '草むらを歩くと 野生の いきものに であう', { steps: guard });
+    await waitFor('SM.battle.B && SM.battle.B.waiting', 15000, 'コマンド入力待ち');
+    await shot('battle-cmd');
+    const foeSp = await E('SM.battle.B.foe.sp');
+
+    step('ランタンで つかまえる');
+    const before = await E('Object.keys(SM.test.state().caught).length');
+    await E('SM.battle.B.foe.hp = 1');
+    let throws = 0;
+    for (;;) {
+      await sleep(40);
+      if (!(await E('!!SM.battle.B'))) break;
+      if (await E('SM.battle.B.waiting')) {
+        if (throws >= 14) { ok(false, '14かい なげても つかまらない'); break; }
+        throws++;
+        if (!(await E('SM.battle.B.lastCmd === 1'))) { await b.tap('ArrowRight', 30); await sleep(60); } // どうぐ（前回えらんだ位置から始まる）
+        await A(); await sleep(150);                     // 開く
+        await A(); await sleep(120);                     // ランタン
+        if (throws === 1) await shot('battle-throw');
+      } else { await A(); await sleep(60); }
+    }
+    await mashToControl();
+    s = await st();
+    ok(s.party.length === 2 && s.party[1].sp === foeSp, 'つかまえて なかまに くわわる', { party: s.party.map(m => m.sp), foeSp });
+    ok(Object.keys(s.caught).length >= before + (s.caught[foeSp] ? 0 : 1) && s.caught[foeSp], 'ほしノートに きろくされる', Object.keys(s.caught));
+    ok(s.bag.lantern === 5 - throws, 'ランタンが へる', { lantern: s.bag.lantern, throws });
+
+    // ---------- 戦って、レベルアップ ----------
+    step('戦って レベルアップ');
+    const lv0 = s.party[0].lv;
+    await E('SM.test.state().party[0].exp = SM.toNext(SM.test.state().party[0].lv) - 1');
+    met = false; guard = 0;
+    while (!met && guard++ < 300) { await E(`T.walk(${JSON.stringify(guard % 2 ? ['right'] : ['left'])})`); met = await E('!!SM.battle.B'); }
+    ok(met, 'もういちど であう');
+    await waitFor('SM.battle.B && SM.battle.B.waiting', 15000, 'コマンド入力待ち');
+    await E('SM.battle.B.foe.hp = 1');
+    guard = 0;
+    for (;;) {
+      if (!(await E('!!SM.battle.B'))) break;
+      if (guard++ > 60) { ok(false, '勝てない'); break; }
+      if (await E('SM.battle.B.waiting')) { await A(); await sleep(150); await A(); await sleep(100); } else { await A(); await sleep(60); }
+    }
+    await shot('after-battle');
+    await mashToControl();
+    s = await st();
+    ok(s.party[0].lv > lv0, 'けいけん値で レベルが あがる', { before: lv0, after: s.party[0].lv });
+
+    // ---------- 記録 ----------
+    step('メニューから きろく');
+    await b.tap('Escape', 30); await sleep(200);
+    await shot('menu');
+    for (let k = 0; k < 3; k++) { await b.tap('ArrowDown', 30); await sleep(60); }
+    await A(); await sleep(150); // きろく
+    await A(); await sleep(150); // はい
+    await shot('saved');
+    await waitFor('!!localStorage.getItem("starling-monsters:v1")', 5000, 'セーブ');
+    // メッセージとメニューを B で閉じる（A だと きろくを また選んでしまう）
+    for (let k = 0; k < 12 && !(await info()).control; k++) { await b.tap('KeyX', 30); await sleep(200); }
+    const saved = await E('localStorage.getItem("starling-monsters:v1")');
+    ok(!!saved && JSON.parse(saved).party.length === 2, 'localStorage に きろくが のこる');
+    s = await st(); i = await info();
+    const snap = { name: s.name, lv: s.party[0].lv, n: s.party.length, map: i.map, x: i.x, y: i.y, money: s.money, steps: s.steps };
+
+    // ---------- 再読み込み → つづきから ----------
+    step('再読み込み → つづきから');
+    await b.goto(`http://127.0.0.1:${port}/index.html`);
+    await waitFor('!!(globalThis.SM && SM.test && SM.scene)', 8000, '再起動');
+    await E(HELPERS);
+    await E('SM.test.config({ fast: true })');
+    await sleep(300);
+    await shot('title-continue');
+    await A(); // つづきから（先頭）
+    await waitFor('SM.test.info().control && !!SM.test.state()', 8000, 'つづき');
+    s = await st(); i = await info();
+    ok(s.name === snap.name && s.party.length === snap.n && s.party[0].lv === snap.lv, 'なかまとレベルが もとどおり', { s: s.party.map(m => [m.sp, m.lv]) });
+    ok(i.map === snap.map && i.x === snap.x && i.y === snap.y, 'いちも もとどおり', { i, snap });
+    ok(s.money === snap.money && s.flags.starter && s.bag.note === 1, 'おかね・フラグ・どうぐも もとどおり');
+    await shot('continued');
+
+    ok(b.errors.length === 0, 'JSエラーが 1ども 出ていない', b.errors);
+  } catch (e) {
+    tally.failed++;
+    console.log('  FAIL 中断: ' + e.message);
+    try { if (SHOTS) await b.screenshot(path.join(SHOTS, 'fail.png')); } catch { /* 無視 */ }
+    if (b.errors.length) console.log('  JSエラー:', b.errors);
+  } finally { await b.close(); server.close(); }
+}
+
+// 配置のちがいでも起動できるか：サブパス（Pages 想定）と file://
+async function bootCheck(label, makeUrl, serveOpt) {
+  step('起動確認: ' + label);
+  const sv = serveOpt ? await serve(0, serveOpt) : null;
+  const b = await launch({ width: 420, height: 860 });
+  try {
+    await b.mobile(390, 780);
+    await b.goto(makeUrl(sv && sv.port));
+    let up = false;
+    for (let i = 0; i < 60 && !up; i++) { up = await b.eval('!!(globalThis.SM && SM.test && SM.scene)'); if (!up) await sleep(100); }
+    await sleep(500);
+    const miss = await b.eval('["core","creatures","sprites","audio","content","rules","tiles","maps","ui","battle","world","story","save","main"].filter(k => !(k === "core" ? SM.gfx : true))');
+    ok(up, 'ゲームが 起動する');
+    ok(b.errors.length === 0, 'JSエラー・読み込みエラーが ない', b.errors);
+    ok(miss.length === 0, '部品が そろっている');
+  } finally { await b.close(); if (sv) sv.server.close(); }
+}
+
+console.log('E2E: 星灯りモンスターズ');
+await run();
+await bootCheck('/starling-monsters/ サブパス', p => `http://127.0.0.1:${p}/starling-monsters/index.html`, '/starling-monsters');
+await bootCheck('file:// で直接開く', () => pathToFileURL(path.join(ROOT, 'index.html')).href, null);
+console.log(`\n${tally.failed ? '失敗あり' : 'すべて成功'}（${tally.n - tally.failed}/${tally.n}）`);
+process.exit(tally.failed ? 1 : 0);
