@@ -12,7 +12,7 @@
     return ui.say(t, Object.assign(o, { bare: true }));
   };
   const STAT = { atk: 'こうげき', def: 'ぼうぎょ', spd: 'すばやさ' };
-  const POS = { foe: [116, 36], me: [44, 66] };
+  const POS = { foe: [116, 36], me: [44, 62] };
   let B = null;
 
   // ---- 背景 ----
@@ -165,14 +165,15 @@
     if (s.blink > 0 && Math.floor(B.t / 70) % 2) return;
     const bob = m.hp > 0 && !s.busy ? Math.round(Math.sin(B.t / 420 + (side === 'me' ? 1 : 0)) * 1.2) : 0;
     h.globalAlpha = s.a;
-    SM.drawSprite(h, m.sp, POS[side][0] + s.dx, POS[side][1] + s.dy + bob, 2 * s.sc);
+    // 自分の側は うしろ姿で、すこし大きく（てきの ほうを むいている）
+    SM.drawSprite(h, m.sp, POS[side][0] + s.dx, POS[side][1] + s.dy + bob, (side === 'me' ? 2.3 : 2) * s.sc, false, false, { back: side === 'me', pose: s.pose });
     h.globalAlpha = 1;
   }
   function drawUI(h) {
     if (!B) return;
     if (B.evo) {
       h.fillStyle = 'rgba(8,6,26,.72)'; h.fillRect(0, 0, W, H);
-      SM.drawSprite(h, B.evo.sp, 80, 50, 3);
+      SM.drawSprite(h, B.evo.sp, 80, 50, 3, false, false, { pose: B.evo.pose });
       gfx.box(h, 2, 100, 156, 42);
       return;
     }
@@ -199,7 +200,7 @@
   const side2 = s => (s === 'me' ? 'foe' : 'me');
   const mon = s => (s === 'me' ? B.me : B.foe);
   const pre = s => (s === 'me' ? '' : B.kind === 'wild' ? 'やせいの ' : 'てきの ');
-  const newSp = () => ({ vis: false, dx: 0, dy: 0, sc: 1, a: 1, blink: 0, busy: false });
+  const newSp = () => ({ vis: false, dx: 0, dy: 0, sc: 1, a: 1, blink: 0, busy: false, pose: null });
   const hpTo = async (side, to) => {
     const from = B.hpS[side], d = Math.abs(to - from);
     if (d < 0.5) { B.hpS[side] = to; return; }
@@ -225,6 +226,16 @@
     A().sfx(sfx || 'glow');
     await SM.tween(320, k => { s.sc = 0.1 + 0.9 * k; });
     s.sc = 1;
+    await entrance(side);
+  };
+  // 出てきた瞬間の 鳴き声と ちょっとした動き（動きが終わるまで待つ）
+  const entrance = async side => {
+    const s = B.sp[side], m = mon(side);
+    if (!m) return;
+    A().cry(m.sp);
+    s.busy = true;
+    await SM.tween(SM.MOTION_MS, k => { s.pose = SM.motionPose(m.sp, k); });
+    s.pose = null; s.busy = false;
   };
   const popOut = async side => {
     const s = B.sp[side];
@@ -467,6 +478,7 @@
     A().sfx('encounter');
     await SM.tween(300, k => { B.sp.foe.sc = 0.1 + 0.9 * k; B.sp.foe.a = 0.4 + 0.6 * k; });
     B.sp.foe.sc = 1; B.sp.foe.a = 1; B.sp.foe.busy = false;
+    entrance('foe');
     await msg(['ああっ! でてきてしまった!', 'おしい! あとすこしだったのに!', 'ざんねん! もうすこしだった!'][shakes] || '');
     return false;
   }
@@ -648,6 +660,9 @@
     S.caught[m.sp] = true; S.seen[m.sp] = true;
     B.evo.sp = m.sp;
     await SM.flash(2, 160, '#fff');
+    A().cry(m.sp);
+    await SM.tween(SM.MOTION_MS, k => { B.evo.pose = SM.motionPose(m.sp, k); });
+    B.evo.pose = null;
     A().jingleOnce('evolved');
     await msg('おめでとう! ' + oldName + 'は ' + nm(m) + 'に しんかした!', { auto: 1400 });
     B.evo = null;
@@ -688,6 +703,7 @@
           await sendFoe(f0, trainer.name + 'は ' + nm(f0) + 'を くりだした!');
         } else {
           B.show.foe = true;
+          entrance('foe');
           await msg('やせいの ' + nm(f0) + 'が あらわれた!', { auto: 800 });
         }
         B.part = new Set();

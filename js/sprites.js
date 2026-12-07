@@ -23,7 +23,8 @@
     return '#' + [r, gg, b].map(v => Math.round(v).toString(16).padStart(2, '0')).join('');
   }
 
-  function draw(g, L) {
+  // back=true は「うしろ姿」（戦いで自分の側に出す向き）。顔と おなかを 描かず、しっぽが手前に見える
+  function draw(g, L, back) {
     const P = painter(g), k = 0.62 + 0.38 * (L.s || 1), c1 = L.c1, c2 = L.c2, c3 = L.c3, dk = shade(c1, -0.28);
     const x = new Set(L.x || []);
     let head = { x: 16, y: 13, r: 6 * k, eyes: 2.6 * k };
@@ -38,23 +39,28 @@
     if (wing === 'bug') { P.ell(9, 12, 6, 4, c2 + 'cc', -.5); P.ell(23, 12, 6, 4, c2 + 'cc', .5); }
     if (wing === 'petal') { P.ell(8, 11, 7, 5, c1, -.5); P.ell(24, 11, 7, 5, c1, .5); P.ell(9, 22, 5, 4, c2, .4); P.ell(23, 22, 5, 4, c2, -.4); P.ell(8, 11, 3, 2, c3, -.5); P.ell(24, 11, 3, 2, c3, .5); }
     const tail = L.tail;
-    if (tail === 'flame') { P.line([[22, 24], [27, 21], [28, 15]], c1, 2.4); P.poly([[28, 16], [24, 11], [28, 5], [31, 11]], c3); P.ell(28, 12, 1.6, 2.4, '#fff7c0'); }
-    if (tail === 'star') { P.line([[22, 24], [28, 22], [28, 15]], c1, 2); P.star(28, 12, 4.5, c3); }
-    if (tail === 'fluffy') { P.ell(25, 18, 5, 8, c1, .5); P.ell(27, 12, 3, 3.6, c3, .5); }
-    if (tail === 'bolt') P.poly([[21, 24], [27, 19], [24, 17], [30, 10], [31, 12], [27, 18], [30, 20], [22, 26]], c3);
-    if (tail === 'puff') P.ell(24, 25, 3, 3, c2);
+    const drawTail = () => {
+      if (tail === 'flame') { P.line([[22, 24], [27, 21], [28, 15]], c1, 2.4); P.poly([[28, 16], [24, 11], [28, 5], [31, 11]], c3); P.ell(28, 12, 1.6, 2.4, '#fff7c0'); }
+      if (tail === 'star') { P.line([[22, 24], [28, 22], [28, 15]], c1, 2); P.star(28, 12, 4.5, c3); }
+      if (tail === 'fluffy') { P.ell(25, 18, 5, 8, c1, .5); P.ell(27, 12, 3, 3.6, c3, .5); }
+      if (tail === 'bolt') P.poly([[21, 24], [27, 19], [24, 17], [30, 10], [31, 12], [27, 18], [30, 20], [22, 26]], c3);
+      if (tail === 'puff') { if (back) P.ell(16, 26.5, 3.6, 3.2, c2); else P.ell(24, 25, 3, 3, c2); }
+    };
+    if (!back) drawTail();
 
     // ---- 体 ----
     switch (L.b) {
       case 'beast': {
-        P.ell(16, 23, 7.5 * k, 6 * k, c1); P.ell(16, 24.5, 4.5 * k, 3.8 * k, c2);
+        P.ell(16, 23, 7.5 * k, 6 * k, c1);
+        if (back) P.ell(16, 22, 2.6 * k, 4.4 * k, shade(c1, -0.14)); else P.ell(16, 24.5, 4.5 * k, 3.8 * k, c2);
         P.ell(16 - 4.5 * k, 28, 2.4, 1.6, dk); P.ell(16 + 4.5 * k, 28, 2.4, 1.6, dk);
         head = { x: 16, y: 23 - 6 * k - 3 * k, r: 6.4 * k, eyes: 2.6 * k };
         break;
       }
       case 'round': P.ell(16, 19, 10 * k, 9.5 * k, c1); P.ell(13, 15, 3.5 * k, 2.5 * k, c2); head = { x: 16, y: 19, r: 9 * k, eyes: 3.4 * k, low: 1 }; break;
       case 'bug': {
-        P.ell(16, 22, 5.5 * k, 7 * k, c1); P.ell(16, 27, 4 * k, 3 * k, c2);
+        P.ell(16, 22, 5.5 * k, 7 * k, c1); P.ell(16, 27, 4 * k, 3 * k, back ? dk : c2);
+        if (back) for (let i = 0; i < 3; i++) P.rect(16 - 4.5 * k, 21 + i * 2.6, 9 * k, 1, dk);
         P.line([[14, 9], [11, 3]], dk, 1.2); P.line([[18, 9], [21, 3]], dk, 1.2); P.ell(11, 3, 1.4, 1.4, c3); P.ell(21, 3, 1.4, 1.4, c3);
         head = { x: 16, y: 12, r: 5.2 * k, eyes: 2.2 * k }; break;
       }
@@ -65,7 +71,8 @@
         head = { x: 16, y: 18, r: 8 * k, eyes: 3 * k, low: 1, flat: 1 }; break;
       }
       case 'bird': {
-        P.ell(16, 21, 7 * k, 7.5 * k, c1); P.ell(16, 23, 4.5 * k, 5 * k, c2);
+        P.ell(16, 21, 7 * k, 7.5 * k, c1);
+        if (back) { P.ell(16, 23, 5 * k, 5.6 * k, shade(c1, -0.12)); P.line([[16, 17], [16, 27]], dk, .8); } else P.ell(16, 23, 4.5 * k, 5 * k, c2);
         P.line([[14, 28], [13, 31]], c3, 1.2); P.line([[18, 28], [19, 31]], c3, 1.2);
         head = { x: 16, y: 11.5, r: 5.8 * k, eyes: 2.4 * k, beak: 1 }; break;
       }
@@ -78,12 +85,13 @@
       case 'shell': {
         const R = 12 * k; g.fillStyle = c1; g.beginPath(); g.moveTo(16, 27); for (let i = 0; i <= 8; i++) { const a = Math.PI + i * Math.PI / 8; g.lineTo(16 + Math.cos(a) * R, 20 + Math.sin(a) * R); } g.closePath(); g.fill();
         for (let i = 1; i < 8; i++) { const a = Math.PI + i * Math.PI / 8; P.line([[16, 26], [16 + Math.cos(a) * R * .95, 20 + Math.sin(a) * R * .95]], dk, .8); }
-        P.ell(16, 23, 4.6 * k, 4.2 * k, c2);
+        if (back) { P.ell(16, 20.5, 5 * k, 5 * k, shade(c1, .14)); P.line([[16, 20.5], [18.5, 19], [17, 16.5], [13.5, 17.5], [13, 21.5], [17.5, 24]], dk, .9); }
+        else P.ell(16, 23, 4.6 * k, 4.2 * k, c2);
         head = { x: 16, y: 23, r: 4.6 * k, eyes: 1.7 * k, low: 1 }; break;
       }
       case 'worm': {
         for (let i = 3; i >= 0; i--) P.ell(9 + i * 4.5, 24 - (i === 0 ? 4 : 0), 4.5 * k, 4.3 * k, i % 2 ? c1 : shade(c1, .12));
-        for (let i = 1; i < 4; i++) P.ell(9 + i * 4.5, 27, 2, 1, c2);
+        if (!back) for (let i = 1; i < 4; i++) P.ell(9 + i * 4.5, 27, 2, 1, c2);
         P.line([[7, 14], [5, 9]], c3, 1.4); P.line([[11, 14], [13, 9]], c3, 1.4);
         head = { x: 9, y: 19, r: 5.4 * k, eyes: 2 * k }; break;
       }
@@ -94,7 +102,8 @@
         head = { x: 16, y: 19, r: 7 * k, eyes: 2.6 * k, low: 1 }; break;
       }
       case 'snow': {
-        P.ell(16, 24, 8 * k, 6.5 * k, c1); P.ell(16, 13, 6.5 * k, 6 * k, c1); P.ell(14, 11, 2, 1.5, c2); P.ell(16, 22, 1, 1, '#6a7a9a'); P.ell(16, 26, 1, 1, '#6a7a9a');
+        P.ell(16, 24, 8 * k, 6.5 * k, c1); P.ell(16, 13, 6.5 * k, 6 * k, c1); P.ell(14, 11, 2, 1.5, c2);
+        if (!back) { P.ell(16, 22, 1, 1, '#6a7a9a'); P.ell(16, 26, 1, 1, '#6a7a9a'); }
         P.line([[16 - 6 * k, 22], [3, 17]], '#7a5a3a', 1.2); P.line([[16 + 6 * k, 22], [29, 17]], '#7a5a3a', 1.2);
         head = { x: 16, y: 13, r: 6 * k, eyes: 2.4 * k, carrot: 1 }; break;
       }
@@ -112,17 +121,18 @@
       case 'sheep': {
         for (const [a, b, r] of [[-7, 2, 5], [7, 2, 5], [-4, -4, 5], [4, -4, 5], [0, 4, 6], [0, -1, 6]]) P.ell(16 + a * k, 19 + b * k, r * k, r * k, c1);
         P.line([[12, 26], [12, 30]], c2, 1.6); P.line([[20, 26], [20, 30]], c2, 1.6);
-        P.ell(16, 18, 4.2 * k, 4.6 * k, c2);
+        P.ell(16, 18, 4.2 * k, 4.6 * k, back ? shade(c1, -0.1) : c2);
         P.line([[11.5, 14], [9, 13], [9.5, 16.5]], c3, 1.6); P.line([[20.5, 14], [23, 13], [22.5, 16.5]], c3, 1.6);
         head = { x: 16, y: 18, r: 4 * k, eyes: 1.8 * k, low: 1, light: 1 }; break;
       }
       case 'serp': {
         const pts = []; for (let i = 0; i <= 16; i++) { const t = i / 16; pts.push([3 + t * 22, 26 - t * 12 + Math.sin(t * 9) * 4]); }
-        P.line(pts, c1, 6); P.line(pts.map(([a, b]) => [a, b + 1.6]), c2, 1.6);
+        P.line(pts, c1, 6); P.line(pts.map(([a, b]) => [a, b + 1.6]), back ? dk : c2, 1.6);
         P.line([[25, 9], [21, 3]], c3, 1.2); P.line([[28, 9], [30, 3]], c3, 1.2);
         head = { x: 26, y: 12, r: 5 * k, eyes: 2 * k }; break;
       }
     }
+    if (back) drawTail();
     if (wing === 'bird') { P.ell(16 - 7 * k, 21, 3 * k, 6 * k, dk, .35); P.ell(16 + 7 * k, 21, 3 * k, 6 * k, dk, -.35); }
     if (wing === 'flipper') { P.ell(16 - 7.5 * k, 22, 2.4, 5, dk, .6); P.ell(16 + 7.5 * k, 22, 2.4, 5, dk, -.6); }
     if (x.has('arms')) { P.ell(4, 22, 3.6, 3.2, dk); P.ell(28, 22, 3.6, 3.2, dk); }
@@ -138,17 +148,18 @@
     const h = head;
     const ears = L.ears;
     if (!h.low) {
-      if (ears === 'long') { P.ell(h.x - 3 * k, h.y - h.r - 4 * k, 1.9 * k, 6 * k, c1, -.15); P.ell(h.x + 3 * k, h.y - h.r - 4 * k, 1.9 * k, 6 * k, c1, .15); P.ell(h.x - 3 * k, h.y - h.r - 4 * k, .9 * k, 4 * k, c3, -.15); P.ell(h.x + 3 * k, h.y - h.r - 4 * k, .9 * k, 4 * k, c3, .15); }
+      if (ears === 'long') { P.ell(h.x - 3 * k, h.y - h.r - 4 * k, 1.9 * k, 6 * k, c1, -.15); P.ell(h.x + 3 * k, h.y - h.r - 4 * k, 1.9 * k, 6 * k, c1, .15); if (!back) { P.ell(h.x - 3 * k, h.y - h.r - 4 * k, .9 * k, 4 * k, c3, -.15); P.ell(h.x + 3 * k, h.y - h.r - 4 * k, .9 * k, 4 * k, c3, .15); } }
       if (ears === 'cat') { P.poly([[h.x - h.r, h.y - 1], [h.x - h.r + 1, h.y - h.r - 4], [h.x - 1, h.y - h.r + 1]], c1); P.poly([[h.x + h.r, h.y - 1], [h.x + h.r - 1, h.y - h.r - 4], [h.x + 1, h.y - h.r + 1]], c1); }
-      if (ears === 'fox') { P.poly([[h.x - h.r - 1, h.y], [h.x - h.r, h.y - h.r - 6], [h.x - 1, h.y - h.r + 1]], c1); P.poly([[h.x + h.r + 1, h.y], [h.x + h.r, h.y - h.r - 6], [h.x + 1, h.y - h.r + 1]], c1); P.poly([[h.x - h.r + .5, h.y - 2], [h.x - h.r + .5, h.y - h.r - 3], [h.x - 2.5, h.y - h.r + 1]], c3); P.poly([[h.x + h.r - .5, h.y - 2], [h.x + h.r - .5, h.y - h.r - 3], [h.x + 2.5, h.y - h.r + 1]], c3); }
-      if (ears === 'round') { P.ell(h.x - h.r * .8, h.y - h.r * .8, 2.6 * k, 2.6 * k, c1); P.ell(h.x + h.r * .8, h.y - h.r * .8, 2.6 * k, 2.6 * k, c1); P.ell(h.x - h.r * .8, h.y - h.r * .8, 1.2, 1.2, c3); P.ell(h.x + h.r * .8, h.y - h.r * .8, 1.2, 1.2, c3); }
+      if (ears === 'fox') { P.poly([[h.x - h.r - 1, h.y], [h.x - h.r, h.y - h.r - 6], [h.x - 1, h.y - h.r + 1]], c1); P.poly([[h.x + h.r + 1, h.y], [h.x + h.r, h.y - h.r - 6], [h.x + 1, h.y - h.r + 1]], c1); if (!back) { P.poly([[h.x - h.r + .5, h.y - 2], [h.x - h.r + .5, h.y - h.r - 3], [h.x - 2.5, h.y - h.r + 1]], c3); P.poly([[h.x + h.r - .5, h.y - 2], [h.x + h.r - .5, h.y - h.r - 3], [h.x + 2.5, h.y - h.r + 1]], c3); } }
+      if (ears === 'round') { P.ell(h.x - h.r * .8, h.y - h.r * .8, 2.6 * k, 2.6 * k, c1); P.ell(h.x + h.r * .8, h.y - h.r * .8, 2.6 * k, 2.6 * k, c1); if (!back) { P.ell(h.x - h.r * .8, h.y - h.r * .8, 1.2, 1.2, c3); P.ell(h.x + h.r * .8, h.y - h.r * .8, 1.2, 1.2, c3); } }
       if (ears === 'horn') { P.poly([[h.x - 3, h.y - h.r + 1], [h.x - 5, h.y - h.r - 5], [h.x - 1, h.y - h.r + 1]], c3); P.poly([[h.x + 3, h.y - h.r + 1], [h.x + 5, h.y - h.r - 5], [h.x + 1, h.y - h.r + 1]], c3); }
       P.ell(h.x, h.y, h.r, h.r * .92, c1);
-      if (L.b === 'beast') P.ell(h.x, h.y + h.r * .45, h.r * .55, h.r * .38, c2);
+      if (L.b === 'beast' && !back) P.ell(h.x, h.y + h.r * .45, h.r * .55, h.r * .38, c2);
     }
     if (x.has('crest')) P.poly([[h.x - 1, h.y - h.r + 1], [h.x - 4, h.y - h.r - 6], [h.x + 1, h.y - h.r - 2], [h.x + 4, h.y - h.r - 7], [h.x + 2, h.y - h.r + 1]], c3);
     if (x.has('horns')) { P.poly([[h.x - 5, h.y - h.r + 3], [h.x - 7, h.y - h.r - 3], [h.x - 3, h.y - h.r + 2]], c3); P.poly([[h.x + 5, h.y - h.r + 3], [h.x + 7, h.y - h.r - 3], [h.x + 3, h.y - h.r + 2]], c3); }
     if (x.has('crown')) { const y0 = h.y - h.r - (h.low ? 0 : 1); P.poly([[h.x - 5, y0 + 1], [h.x - 5, y0 - 4], [h.x - 2.5, y0 - 1.5], [h.x, y0 - 5], [h.x + 2.5, y0 - 1.5], [h.x + 5, y0 - 4], [h.x + 5, y0 + 1]], '#ffd23a'); P.ell(h.x, y0 - 1.5, 1, 1, '#ff4a6a'); }
+    if (back) return;
     if (x.has('moon')) { P.ell(h.x, h.y - h.r * .5, 2.4, 2.4, c3); P.ell(h.x + 1.1, h.y - h.r * .5 - .6, 2, 2, c1); }
 
     // ---- 顔 ----
@@ -200,22 +211,84 @@
     return out;
   }
 
-  SM.sprite = function (id, sil) {
-    const key = id + (sil ? 's' : '');
+  SM.sprite = function (id, sil, back) {
+    const key = id + (sil ? 's' : '') + (back ? 'b' : '');
     if (cache.has(key)) return cache.get(key);
     const c = mk(), g = c.getContext('2d');
     g.scale(RES, RES);
-    draw(g, SM.byId(id).look);
+    draw(g, SM.byId(id).look, !!back);
     const out = finish(c, !!sil);
     cache.set(key, out);
     return out;
   };
+
+  // ---- とうじょう時の 一瞬の うごき ----
+  // k は 0〜1 の進み具合。{dx, dy(体の幅に対する割合), sx, sy(拡大率), rot(ラジアン)} を返す。k=0 と k=1 では 動かない姿
+  SM.MOTION_MS = 640;
+  const bump = (k, c, w) => Math.exp(-Math.pow((k - c) / w, 2));
+  SM.motionPose = function (id, k) {
+    k = Math.max(0, Math.min(1, k));
+    const L = SM.byId(id).look, P = { dx: 0, dy: 0, sx: 1, sy: 1, rot: 0 }, tau = Math.PI * 2, fade = 1 - k;
+    switch (L.b) {
+      case 'round': case 'drop': {
+        const o = Math.sin(tau * 1.5 * k) * fade;
+        P.sy = 1 - 0.2 * o; P.sx = 1 + 0.16 * o; P.dy = -0.1 * Math.max(0, -o); break;
+      }
+      case 'bug': {
+        P.dx = 0.04 * Math.sin(tau * 6 * k) * fade; P.dy = -0.07 * Math.sin(Math.PI * k); P.rot = 0.08 * Math.sin(tau * 5 * k) * fade; break;
+      }
+      case 'rock': {
+        P.dy = k < 0.5 ? -0.13 * Math.sin(tau * k) : 0;
+        const s = 0.14 * bump(k, 0.55, 0.07); P.sy = 1 - s; P.sx = 1 + s * 0.8;
+        P.dx = 0.015 * Math.sin(tau * 9 * k) * bump(k, 0.62, 0.15); break;
+      }
+      case 'bird': {
+        const f = Math.abs(Math.sin(tau * k));
+        P.dy = -0.11 * f; P.sy = 1 + 0.06 * f; P.sx = 1 - 0.04 * f; P.rot = 0.05 * Math.sin(tau * 2 * k) * fade; break;
+      }
+      case 'jelly': {
+        const o = Math.sin(tau * 2 * k) * fade;
+        P.dy = -0.08 * Math.sin(Math.PI * k); P.sx = 1 + 0.1 * o; P.sy = 1 - 0.1 * o; break;
+      }
+      case 'shell': {
+        let v;
+        if (k < 0.3) v = -k / 0.3; else if (k < 0.45) v = -1;
+        else if (k < 0.65) v = -1 + 1.7 * (k - 0.45) / 0.2; else v = 0.7 * Math.pow(1 - (k - 0.65) / 0.35, 2);
+        P.sy = 1 + 0.15 * v; P.sx = 1 - 0.08 * v; P.dy = v > 0 ? -0.08 * v : 0; break;
+      }
+      case 'worm': case 'serp': {
+        P.rot = 0.14 * Math.sin(tau * 1.5 * k) * (1 - k * 0.4); P.dx = 0.03 * Math.sin(tau * 1.5 * k); break;
+      }
+      case 'wisp': {
+        const o = Math.sin(tau * 5 * k);
+        P.dy = -0.12 * Math.sin(Math.PI * k); P.sy = 1 + 0.07 * o * Math.sin(Math.PI * k); P.sx = 1 - 0.05 * o * Math.sin(Math.PI * k); break;
+      }
+      case 'snow': case 'shroom': {
+        P.rot = 0.12 * Math.sin(tau * 2 * k) * fade; P.dy = -0.04 * Math.abs(Math.sin(tau * k)); break;
+      }
+      default: { // beast, sheep: 2 かい はねる
+        P.dy = -0.14 * Math.abs(Math.sin(tau * k));
+        const s = 0.1 * bump(k, 0.5, 0.06); P.sy = 1 - s; P.sx = 1 + s;
+      }
+    }
+    return P;
+  };
+
   // 中心(x,y)に scale 倍で描く（ctx は任意の変換中でよい。大きさは論理単位）
-  SM.drawSprite = function (ctx, id, x, y, scale, sil, flip) {
-    const s = SM.sprite(id, sil), w = N * scale;
+  // opt: { back: うしろ姿, pose: SM.motionPose の結果（足もとを基準に 動かす）}
+  SM.drawSprite = function (ctx, id, x, y, scale, sil, flip, opt) {
+    opt = opt || {};
+    const s = SM.sprite(id, sil, opt.back), w = N * scale, p = opt.pose;
     const prev = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = false;
-    if (flip) { ctx.save(); ctx.translate(x, y); ctx.scale(-1, 1); ctx.drawImage(s, -w / 2, -w / 2, w, w); ctx.restore(); }
-    else ctx.drawImage(s, x - w / 2, y - w / 2, w, w);
+    if (flip || p) {
+      ctx.save();
+      // 足もと（絵の下はしから 約 0.06 幅うえ）を基準に 傾けたり つぶしたりする
+      ctx.translate(x + (p ? p.dx * w : 0), y + 0.44 * w + (p ? p.dy * w : 0));
+      if (p && p.rot) ctx.rotate(p.rot);
+      ctx.scale((flip ? -1 : 1) * (p ? p.sx : 1), p ? p.sy : 1);
+      ctx.drawImage(s, -w / 2, -0.94 * w, w, w);
+      ctx.restore();
+    } else ctx.drawImage(s, x - w / 2, y - w / 2, w, w);
     ctx.imageSmoothingEnabled = prev;
   };
 })(globalThis.SM = globalThis.SM || {});

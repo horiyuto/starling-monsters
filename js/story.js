@@ -147,9 +147,11 @@
   async function pickStarter(e) {
     const sp = e.def.sp, c = SM.byId(sp), ty = SM.TYPES[SM.SPDATA[sp].type];
     A().sfx('ok');
+    const V = ui.viewer();
     const view = ui.screen(h => {
       SM.gfx.box(h, 36, 6, 88, 74);
-      SM.drawSprite(h, sp, 80, 40, 1.5);
+      V.set(sp);
+      V.draw(h, [38, 8, 84, 70], sp, 80, 40, 1.5);
       SM.gfx.text(h, c.name, 80, 62, '#fff', 8, 'center');
       SM.gfx.text(h, 'タイプ ' + ty.name, 80, 71, ty.col, 7, 'center');
     });

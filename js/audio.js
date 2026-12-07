@@ -88,6 +88,75 @@
     return { steps, lead: at(lead), bass: at(bass), arp: at(arp), drums: at(drums) };
   }
 
+  // ---- 鳴き声：いきものごとの 手づくり合成 ----
+  // 体型で 音色と ふしを きめ、大きさ(s)で 高さを、番号で こまかな ちがいを つける。すべてオリジナル。
+  function seeded(id) {
+    let a = (Math.imul(id + 1, 2654435761) + 0x9e3779b9) >>> 0;
+    return () => {
+      a = (a + 0x6D2B79F5) >>> 0; let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  // 返り値: { dur, segs: [{wave,f0,f1,t,dur,vol,vib?:[Hz,深さ]} | {noise:true,t,dur,vol,freq,q,type}] }
+  function cryDef(id) {
+    const L = SM.byId(id).look, r = seeded(id), s = L.s || 1;
+    const f = 560 / Math.pow(s, 1.15) * (0.82 + r() * 0.4);
+    const up = r() < 0.5 ? 1 : -1, n = 1 + Math.floor(r() * 2), v = 0.9 + r() * 0.25;
+    const segs = [];
+    const T = (wave, f0, f1, t, dur, vol, vib) => segs.push({ wave, f0: Math.round(f0), f1: Math.round(f1), t, dur, vol, vib: vib || null });
+    const Nz = (t, dur, vol, freq, q, type) => segs.push({ noise: true, t, dur, vol, freq, q, type: type || 'bandpass' });
+    switch (L.b) {
+      case 'beast':
+        for (let i = 0; i < n + 1; i++) { T('p25', f * (1 + 0.1 * i) * (up > 0 ? 1.1 : 1.6), f * (up > 0 ? 1.7 : 0.95), i * 0.12, 0.09 * v, 0.11); T('triangle', f * 0.5, f * 0.5 * (up > 0 ? 1.3 : 0.8), i * 0.12, 0.09 * v, 0.1); }
+        break;
+      case 'round':
+        T('triangle', f * 0.8, f * 1.25, 0, 0.1 * v, 0.17); T('sine', f * 1.05, f * 0.7, 0.12, 0.15 * v, 0.17); Nz(0.1, 0.08, 0.05, 3200, 0.6, 'highpass');
+        break;
+      case 'bug':
+        T('sawtooth', f * 1.3, f * 1.3 * (up > 0 ? 1.15 : 0.9), 0, 0.22 * v, 0.045, [38, 0.08]); T('square', f * 2.6, f * 2.6, 0, 0.22 * v, 0.02, [41, 0.05]); Nz(0, 0.2, 0.04, 4200, 1.2);
+        break;
+      case 'rock':
+        T('sawtooth', f * 0.34, f * 0.24, 0, 0.3 * v, 0.07, [17, 0.05]); T('triangle', f * 0.17, f * 0.12, 0, 0.3 * v, 0.2); Nz(0, 0.26, 0.16, 380, 0.8, 'lowpass');
+        break;
+      case 'bird':
+        for (let i = 0; i < n + 2; i++) T('p125', f * (1.9 + 0.2 * (i % 2)) * (1 + 0.08 * up * i), f * 2.5 * (1 + 0.08 * up * i), i * 0.085, 0.07 * v, 0.09, [24, 0.05]);
+        break;
+      case 'jelly':
+        T('sine', f * 1.0, f * 1.1, 0, 0.36 * v, 0.14, [7, 0.12]); T('sine', f * 1.5, f * 1.65, 0.06, 0.3 * v, 0.07, [9, 0.1]);
+        break;
+      case 'shell':
+        Nz(0, 0.03, 0.2, 1900, 1.2); T('p50', f * 1.2, f * 0.5, 0, 0.07, 0.13); Nz(0.12, 0.03, 0.18, 2400, 1.2); T('p50', f * 1.6, f * 0.7, 0.12, 0.07, 0.11);
+        break;
+      case 'worm':
+        T('triangle', f * 0.72, f * 0.55, 0, 0.3 * v, 0.16, [12, 0.18]); T('p25', f * 1.44, f * 1.1, 0.04, 0.22 * v, 0.04, [14, 0.14]);
+        break;
+      case 'wisp':
+        T('sine', f * 1.2, f * 1.55, 0, 0.45 * v, 0.1, [5, 0.1]); T('sine', f * 1.8, f * 2.3, 0.05, 0.4 * v, 0.06, [6, 0.1]);
+        break;
+      case 'snow':
+        T('triangle', f * 1.0, f * 0.95, 0, 0.12 * v, 0.15); T('p50', f * 2, f * 1.9, 0, 0.12 * v, 0.025); T('triangle', f * 0.75, f * 0.7, 0.15, 0.17 * v, 0.15); T('p50', f * 1.5, f * 1.4, 0.15, 0.17 * v, 0.025);
+        break;
+      case 'drop':
+        for (let i = 0; i < n + 1; i++) T('sine', f * 0.8 * (1 + 0.25 * i), f * 1.9 * (1 + 0.25 * i), i * 0.1, 0.08 * v, 0.14);
+        break;
+      case 'shroom':
+        Nz(0, 0.12, 0.09, 1500, 0.5, 'lowpass'); T('triangle', f * 0.6, f * 0.9, 0.02, 0.15 * v, 0.14); Nz(0.17, 0.1, 0.07, 1100, 0.5, 'lowpass'); T('triangle', f * 0.8, f * 0.55, 0.19, 0.14 * v, 0.12);
+        break;
+      case 'sheep':
+        T('sawtooth', f * 0.9, f * 0.82, 0, 0.3 * v, 0.06, [28, 0.1]); T('triangle', f * 0.45, f * 0.41, 0, 0.3 * v, 0.1, [28, 0.08]);
+        break;
+      case 'serp':
+        Nz(0, 0.32, 0.11, 5200, 0.7, 'highpass'); T('p25', f * 0.6, f * 1.2, 0.04, 0.22 * v, 0.08, [10, 0.08]);
+        break;
+      default:
+        T('p25', f, f * 1.4, 0, 0.14 * v, 0.12);
+    }
+    let dur = 0; for (const x of segs) dur = Math.max(dur, x.t + x.dur);
+    return { dur, segs };
+  }
+  SM.cryDef = cryDef;
+
   class Audio {
     constructor() {
       this.ctx = null; this.sfxOn = true; this.bgmOn = true;
@@ -148,6 +217,34 @@
       notes.forEach((n, i) => { if (n != null) this.osc(wave, hz(typeof n === 'string' ? midi(n) : n), 0, t0 + i * step, dur || step * 0.95, vol, null, 'hold'); });
     }
     gate(k, s) { const t = this.ctx.currentTime; if (t - (this.last[k] || 0) < s) return false; this.last[k] = t; return true; }
+
+    // ---- 鳴き声 ----
+    voice(sg, t0) {
+      const c = this.ctx, o = c.createOscillator(), g = c.createGain(), d = sg.dur;
+      o.type = sg.wave;
+      o.frequency.setValueAtTime(sg.f0, t0);
+      if (sg.f1 && sg.f1 !== sg.f0) o.frequency.exponentialRampToValueAtTime(sg.f1, t0 + d);
+      if (sg.vib) {
+        const l = c.createOscillator(), lg = c.createGain();
+        l.frequency.value = sg.vib[0]; lg.gain.value = sg.f0 * sg.vib[1];
+        l.connect(lg); lg.connect(o.frequency); l.start(t0); l.stop(t0 + d + 0.02);
+      }
+      g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(sg.vol, t0 + 0.01);
+      g.gain.setValueAtTime(sg.vol, t0 + d * 0.5); g.gain.exponentialRampToValueAtTime(0.0008, t0 + d);
+      o.connect(g); g.connect(this.sfxBus); o.start(t0); o.stop(t0 + d + 0.02);
+    }
+    // いきものの 鳴き声を 鳴らす。返り値は 長さ(秒)。音が出せない時は 0
+    cry(id) {
+      if (!this.ctx || this.ctx.state !== 'running') return 0;
+      try {
+        const def = cryDef(id), t0 = this.ctx.currentTime + 0.01;
+        for (const sg of def.segs) {
+          if (sg.noise) this.noise(t0 + sg.t, sg.dur, sg.vol, sg.freq, sg.q, null, sg.type);
+          else this.voice(sg, t0 + sg.t);
+        }
+        return def.dur;
+      } catch (e) { return 0; }
+    }
 
     // ---- イベント → 効果音 ----
     sfx(e, d = {}) {

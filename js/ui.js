@@ -140,6 +140,7 @@
         } else if ((k === 'left' || k === 'right') && o.side) {
           if (o.side(sel, k === 'left' ? -1 : 1, it)) A().sfx('move');
         } else if (k === 'a') {
+          if (o.onA && o.onA(sel, it)) return;
           if (it[sel].dim && !o.allowDim) { A().sfx('bump'); return; }
           A().sfx('ok'); done(sel);
         } else if ((k === 'b' || k === 'menu') && o.cancel !== false) { A().sfx('cancel'); done(-1); }
@@ -242,6 +243,31 @@
     open(L);
   });
 
+  // ---- いきものを 見せる時の 鳴き声と ちょっとした動き ----
+  // set(id, key): key が かわった時に 鳴き声と動きを ひとふり（id が null なら なにも しない）。pose(): 今の動き、なければ null
+  ui.viewer = () => {
+    const v = { key: null, id: null, t0: 0 };
+    return {
+      set(id, key) {
+        const k = key == null ? id : key;
+        if (k === v.key) return;
+        v.key = k; v.id = id; v.t0 = performance.now();
+        if (id != null) A().cry(id);
+      },
+      pose() {
+        if (v.id == null) return null;
+        const k = (performance.now() - v.t0) / SM.MOTION_MS;
+        return k >= 1 ? null : SM.motionPose(v.id, k);
+      },
+      // 枠の中だけに 描く（はねた時に 枠から はみ出さない）
+      draw(h, box, id, x, y, scale, sil) {
+        h.save(); h.beginPath(); h.rect(box[0], box[1], box[2], box[3]); h.clip();
+        SM.drawSprite(h, id, x, y, scale, sil, false, { pose: this.pose() });
+        h.restore();
+      }
+    };
+  };
+
   // ---- つよさ画面 ----
   const moveLine = (h, id, x, y, w, pp) => {
     const mv = SM.MOVES[id];
@@ -251,13 +277,16 @@
   };
   ui.summary = (list, idx) => new Promise(res => {
     let i = idx || 0, t = 0;
+    const V = ui.viewer();
     const L = {
       update(dt) { t += dt; },
       draw(h) {
         const m = list[i], st = SM.calcStats(m), mx = st.hp, ty = SM.typeOf(m);
         ui.panel(h);
         gfx.box(h, 4, 4, 68, 68, { edge: '#7d72c8', bg: '#1d1840' });
-        SM.drawSprite(h, m.sp, 38, 38 + Math.round(Math.sin(t / 260)), 2);
+        V.set(m.sp, i + ':' + m.sp);
+        const pose = V.pose();
+        V.draw(h, [6, 6, 64, 64], m.sp, 38, 38 + (pose ? 0 : Math.round(Math.sin(t / 260))), 2);
         gfx.text(h, SM.nameOf(m), 78, 6, '#fff');
         gfx.text(h, 'Lv ' + m.lv, 78, 18, '#ffe45a');
         ui.chip(h, 140, 18, ty);
@@ -277,7 +306,7 @@
           if (mv) moveLine(h, mv.id, 10, 94 + k * 12, 140, mv.pp);
           else gfx.text(h, '─', 10, 94 + k * 12, '#5a548a');
         }
-        if (list.length > 1) { gfx.tri(h, 2, 66, '#ffe45a', 'right'); gfx.text(h, (i + 1) + '/' + list.length, 150, 78 - 20, '#7c76a6', 8, 'right'); }
+        if (list.length > 1) { gfx.tri(h, 2, 66, '#ffe45a', 'right'); gfx.text(h, (i + 1) + '/' + list.length, 154, 6, '#7c76a6', 8, 'right'); }
       },
       key(k) {
         if (k === 'left' && list.length > 1) { i = (i + list.length - 1) % list.length; A().sfx('move'); }
@@ -429,11 +458,14 @@
   ui.dex = () => new Promise(res => {
     const N = SM.CREATURES.length, S = SM.state;
     let t = 0;
+    const V = ui.viewer();
     const seen = id => !!S.seen[id], got = id => !!S.caught[id];
     const nSeen = () => SM.CREATURES.filter(c => seen(c.id)).length, nGot = () => SM.CREATURES.filter(c => got(c.id)).length;
     ui.list({
       items: () => SM.CREATURES.map(c => ({ t: String(c.id).padStart(2, '0') + ' ' + (seen(c.id) ? c.name : '？？？？'), r: got(c.id) ? '●' : seen(c.id) ? '○' : '' })),
       x: 2, y: 14, w: 86, rows: 10, box: true, lh: 12,
+      // A で もういちど 鳴き声と動き（とじるのは B）
+      onA: sel => { const c = SM.CREATURES[sel]; if (!seen(c.id)) return false; V.set(null); V.set(c.id); return true; },
       under: (h, sel) => {
         t += 16;
         ui.panel(h);
@@ -441,8 +473,9 @@
         gfx.text(h, 'みた ' + nSeen() + '  つかまえた ' + nGot(), 154, 3, '#ffe9a0', 8, 'right');
         const c = SM.CREATURES[sel];
         gfx.box(h, 92, 14, 66, 66, { edge: '#7d72c8', bg: '#1d1840' });
+        V.set(seen(c.id) ? c.id : null);
         if (seen(c.id)) {
-          SM.drawSprite(h, c.id, 125, 47, 2, !got(c.id));
+          V.draw(h, [94, 16, 62, 62], c.id, 125, 49, 2, !got(c.id));
           const ty = SM.SPDATA[c.id].type;
           ui.chip(h, 96, 18, ty);
         }
@@ -522,13 +555,15 @@
         } else if (c === 1) {
           if (!S.box.length) { await ui.say('あずけている いきものは いない。'); continue; }
           if (S.party.length >= 6) { await ui.say('なかまが いっぱいだ。'); continue; }
+          const V = ui.viewer();
           const i = await ui.list({
             items: () => S.box.map(m => ({ t: SM.nameOf(m), r: 'Lv' + m.lv })), x: 2, y: 14, w: 86, rows: 10,
             under: (h, sel) => {
               ui.panel(h); gfx.text(h, 'だれを ひきとる?', 6, 3, '#ffe45a');
               const m = S.box[sel]; if (!m) return;
               gfx.box(h, 92, 14, 66, 66, { edge: '#7d72c8', bg: '#1d1840' });
-              SM.drawSprite(h, m.sp, 125, 47, 2);
+              V.set(m.sp, sel + ':' + m.sp);
+              V.draw(h, [94, 16, 62, 62], m.sp, 125, 49, 2);
               ui.chip(h, 96, 18, SM.typeOf(m));
               gfx.box(h, 92, 82, 66, 30, { edge: '#7d72c8' });
               gfx.text(h, 'HP ' + m.hp + '/' + SM.maxHp(m), 96, 90, '#cfc7ff');

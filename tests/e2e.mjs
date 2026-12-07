@@ -62,6 +62,35 @@ async function run() {
     await shot('town');
     const eyeX = await E(`(() => { const out = {}; for (const d of ['left', 'right']) { const g = SM.personImg(SM.LOOKS.hero, d, 0).getContext('2d'); for (let y = 9; y < 15; y++) for (let x = 0; x < 32; x++) { const p = g.getImageData(x, y, 1, 1).data; if (p[0] === 42 && p[1] === 31 && p[2] === 61) out[d] = x; } } return out; })()`);
     ok(eyeX.left < 16 && eyeX.right >= 16, '横向きの人物が 進む向きを むいている（目の位置）', eyeX);
+    // ---------- なきごえ・うしろ姿・登場の動き ----------
+    step('なきごえ・うしろ姿・登場の動き');
+    const cr = await E(`(() => {
+      const ids = SM.CREATURES.map(c => c.id), sig = new Set(), out = { n: ids.length, badCry: 0, badPose: 0, sameBack: 0, throws: 0, noMove: 0 };
+      for (const id of ids) {
+        const d = SM.cryDef(id);
+        if (!d || !(d.dur > 0.1 && d.dur < 2) || !d.segs.length || d.segs.some(s => !isFinite(s.t) || !isFinite(s.dur) || !(s.dur > 0))) out.badCry++;
+        sig.add(JSON.stringify(d));
+        try { SM.audio.cry(id); } catch (e) { out.throws++; }
+        for (const k of [0, 0.25, 0.5, 0.75, 1]) {
+          const p = SM.motionPose(id, k);
+          if (!['dx', 'dy', 'sx', 'sy', 'rot'].every(f => isFinite(p[f]))) out.badPose++;
+        }
+        const n0 = SM.motionPose(id, 0), n1 = SM.motionPose(id, 1);
+        if ([n0, n1].some(p => Math.abs(p.dx) + Math.abs(p.dy) + Math.abs(p.rot) + Math.abs(p.sx - 1) + Math.abs(p.sy - 1) > 1e-9)) out.badPose++;
+        let mv = 0; for (let k = 0.05; k < 1; k += 0.05) { const p = SM.motionPose(id, k); mv = Math.max(mv, Math.abs(p.dx) + Math.abs(p.dy) + Math.abs(p.rot) + Math.abs(p.sx - 1) + Math.abs(p.sy - 1)); }
+        if (mv < 0.02) out.noMove++;
+        const a = SM.sprite(id).getContext('2d').getImageData(0, 0, 64, 64).data, b = SM.sprite(id, false, true).getContext('2d').getImageData(0, 0, 64, 64).data;
+        let diff = 0, op = 0; for (let i = 0; i < a.length; i += 4) { if (a[i] !== b[i] || a[i + 1] !== b[i + 1] || a[i + 2] !== b[i + 2] || a[i + 3] !== b[i + 3]) diff++; if (b[i + 3]) op++; }
+        if (diff < 40 || op < 300) out.sameBack++;
+      }
+      out.distinct = sig.size;
+      return out;
+    })()`);
+    ok(cr.badCry === 0 && cr.distinct >= cr.n - 2, '全いきものに 鳴き声が ある（それぞれ ちがう）', cr);
+    ok(cr.throws === 0, '鳴き声の再生で エラーが 出ない', cr);
+    ok(cr.badPose === 0 && cr.noMove === 0, '登場の動きが ある（はじめと終わりは もとの姿）', cr);
+    ok(cr.sameBack === 0, '全いきものに 前と ちがう うしろ姿が ある', cr);
+
     w = await walkTo(10, 0);
     await sleep(500);
     i = await info();
@@ -105,6 +134,11 @@ async function run() {
     ok(met, '草むらを歩くと 野生の いきものに であう', { steps: guard });
     await waitFor('SM.battle.B && SM.battle.B.waiting', 15000, 'コマンド入力待ち');
     await shot('battle-cmd');
+    const bk = await E(`(async () => { const calls = [], o = SM.drawSprite; SM.drawSprite = function (c, id, x, y, sc, sil, fl, opt) { calls.push([id, !!(opt && opt.back)]); return o.apply(this, arguments); }; await new Promise(r => setTimeout(r, 150)); SM.drawSprite = o; return { calls, me: SM.battle.B.me.sp, foe: SM.battle.B.foe.sp }; })()`);
+    ok(bk.calls.some(c => c[0] === bk.me && c[1]) && !bk.calls.some(c => c[0] === bk.foe && c[1] && c[0] !== bk.me), '戦いで じぶんの いきものは うしろ姿、あいては 正面', bk);
+    const vw = await E(`(() => { let n = 0; const o = SM.audio.cry; SM.audio.cry = () => { n++; return 0; }; const V = SM.ui.viewer(); V.set(7); V.set(7); const a = !!V.pose(); V.set(null); const mid = V.pose(); V.set(7); globalThis.__V = V; SM.audio.cry = o; return { n, a, mid }; })()`);
+    await sleep(800);
+    ok(vw.n === 2 && vw.a && vw.mid === null && (await E('globalThis.__V.pose() === null')), 'ずかん・つよさ画面で 鳴き声と動きが 一度だけ 出る', vw);
     const foeSp = await E('SM.battle.B.foe.sp');
 
     step('ランタンで つかまえる');
