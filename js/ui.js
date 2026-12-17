@@ -60,6 +60,7 @@
     const L = {
       closed, typed,
       close() { close(L); resClosed(); },
+      tap(x, y) { if (y >= 100) L.key('a'); },
       draw(h) {
         if (!o.bare) gfx.box(h, 2, 100, 156, 42);
         let left = Math.floor(acc);
@@ -131,6 +132,14 @@
           if (top + g.rows < it.length) gfx.tri(h, g.x + g.w - 9, g.y + g.hh - 4, '#ffe45a', 'down');
         }
         if (o.desc) { const d = o.desc(sel, it); if (d != null) ui.descBox(h, d); }
+      },
+      tap(x, y) {
+        const it = items(); fit(it);
+        const g = geo(it);
+        if (x < g.x || x >= g.x + g.w || y < g.y || y >= g.y + g.hh || !g.rows) return;
+        sel = top + clamp(Math.floor((y - g.y - 4) / lh), 0, g.rows - 1);
+        if (o.onMove) o.onMove(sel);
+        L.key('a');
       },
       key(k) {
         const it = items(); if (!it.length) { if (k === 'b' || k === 'menu' || k === 'a') done(-1); return; }

@@ -198,6 +198,19 @@ async function run() {
     s = await st();
     ok(s.flags.legend === true && [...s.party, ...s.box].some(m => m.sp === 40), 'ホウキボシを つかまえる', { throws, legend: s.flags.legend });
 
+    step('星つなぎの試練の 初勝利と再挑戦');
+    await loadMap('hall', 3, 4, 'up');
+    const silver = s.bag.silver || 0;
+    for (let round = 0; round < 2; round++) {
+      await E('SM.state.party.forEach(SM.restore)');
+      await faceTalk('up');
+      await sleep(500);
+      await A();
+      await winBattle('星つなぎの試練');
+      s = await st();
+      ok(s.flags.rematch && s.bag.silver === silver + 3, 'ぎんのランタンは 初勝利のみ（' + (round + 1) + '戦目）');
+    }
+
     // ---------- 負けたとき ----------
     step('負けると ともしび亭で めざめる');
     await E('SM.test.seed(3)');

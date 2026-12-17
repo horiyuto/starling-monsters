@@ -258,6 +258,12 @@
         case 'bump': if (this.gate('bump', 0.2)) this.osc('triangle', 120, 80, t, 0.06, 0.2); break;
         case 'door': this.seq('p25', ['E5', 'A5', 'E6'], 0.05, 0.1, t); this.noise(t, 0.12, 0.08, 1200, 0.8); break;
         case 'alert': this.seq('p50', ['E6', 'E6'], 0.07, 0.12, t); break;
+        case 'launch': {
+          const pitch = [330, 494, 660, 165, 440, 247, 554][d.type];
+          this.osc('triangle', pitch, pitch * 2, t, 0.12, 0.14);
+          this.osc('p25', pitch * 1.5, pitch * 3, t + 0.06, 0.1, 0.045);
+          break;
+        }
         case 'encounter': this.osc('p25', 200, 1800, t, 0.4, 0.1); this.osc('p125', 400, 3200, t + 0.05, 0.35, 0.06); this.noise(t, 0.4, 0.1, 1200, 0.5); break;
         case 'hit': this.noise(t, 0.08, 0.28, 1500, 0.9); this.osc('p50', 260, 110, t, 0.08, 0.14); break;
         case 'super': this.noise(t, 0.14, 0.38, 900, 0.7); this.osc('p50', 420, 90, t, 0.16, 0.18); this.osc('p25', 840, 180, t + 0.04, 0.14, 0.1); break;

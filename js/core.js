@@ -148,7 +148,13 @@
     }
     // 画面タップは音声の解禁だけ行う
     const cv = $('game');
-    if (cv) cv.addEventListener('pointerdown', e => { e.preventDefault(); SM.audio.unlock(); });
+    if (cv) cv.addEventListener('pointerdown', e => {
+      e.preventDefault(); SM.audio.unlock();
+      const layer = Input.top();
+      if (!layer || !layer.tap || !e.isPrimary || e.button !== 0 || SM.fx.fade > 0) return;
+      const r = cv.getBoundingClientRect();
+      layer.tap((e.clientX - r.left) * SM.W / r.width, (e.clientY - r.top) * SM.H / r.height);
+    });
     for (const t of ['gesturestart', 'gesturechange', 'gestureend', 'dblclick']) document.addEventListener(t, e => e.preventDefault());
     document.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
   };
@@ -172,8 +178,8 @@
       const aw = Math.max(80, host.clientWidth), ah = Math.max(72, host.clientHeight);
       // sh: 細かいドット1つあたりの実ピクセル数
       let sh = Math.min(aw / (SM.W * R), ah / (SM.H * R)) * dpr;
-      if (sh >= 1 && Math.abs(sh - Math.round(sh)) < 0.08) sh = Math.round(sh);
-      this.sh = Math.max(1, sh);
+      if (sh >= 1 && sh - Math.floor(sh) < 0.08) sh = Math.floor(sh);
+      this.sh = sh;
       this.s = this.sh * R; // 論理1あたりの実ピクセル数
       this.cv.width = Math.round(SM.W * R * this.sh); this.cv.height = Math.round(SM.H * R * this.sh);
       this.cv.style.width = (this.cv.width / dpr) + 'px'; this.cv.style.height = (this.cv.height / dpr) + 'px';

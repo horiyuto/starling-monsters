@@ -14,15 +14,30 @@
     enter() { tt = 0; },
     update(dt) { tt += dt; },
     drawWorld(g) {
-      g.fillStyle = '#0d0a26'; g.fillRect(0, 0, W, H);
-      g.fillStyle = '#17123a'; g.fillRect(0, 70, W, H - 70);
+      const sky = g.createLinearGradient(0, 0, 0, 90);
+      sky.addColorStop(0, '#100e36'); sky.addColorStop(.55, '#41367e'); sky.addColorStop(1, '#f59893');
+      g.fillStyle = sky; g.fillRect(0, 0, W, H);
       for (let i = 0; i < STARS.length; i++) {
         const [x, y, p] = STARS[i], on = Math.sin(tt / 450 + p) > 0.2, big = i % 5 === 0;
         g.fillStyle = on ? '#fff6c8' : '#5b50a8';
         g.fillRect(x, y, big ? 1 : 0.5, big ? 1 : 0.5);
         if (big && on) { g.fillStyle = '#9a8fe0'; g.fillRect(x - 0.5, y + 0.25, 2, 0.5); g.fillRect(x + 0.25, y - 0.5, 0.5, 2); }
       }
-      SHOW.forEach(([id, x], i) => SM.drawSprite(g, id, x, 62 + SM.rnd(Math.sin(tt / 520 + i * 2) * 2), 1));
+      // 尾根の向こうの町と、手前の湖に映る灯り
+      for (let x = 0; x < W; x++) {
+        const y = Math.round(69 + 6 * Math.sin(x / 16) + 3 * Math.sin(x / 6));
+        g.fillStyle = '#554080'; g.fillRect(x, y, 1, 90 - y);
+        g.fillStyle = '#2c235d'; g.fillRect(x, 75 + Math.round(Math.sin(x / 11) * 4), 1, 15);
+      }
+      g.fillStyle = '#191744'; g.fillRect(0, 85, W, H - 85);
+      for (let x = 0; x < W; x += 6) {
+        const y = 83 - Math.floor(SM.hash(x, 3, 4) * 6);
+        g.fillStyle = '#191744'; g.fillRect(x, y, 6, 86 - y);
+        for (let i = 0; i < 3; i++) g.fillRect(x + i, y - i, 6 - i * 2, 1);
+        g.fillStyle = '#ffd889'; g.fillRect(x + 2, y + 1, 1, 1.5);
+        g.fillStyle = '#756197'; g.fillRect(x + SM.rnd(Math.sin(tt / 500 + x)), 87 + x % 11, 3, .5);
+      }
+      SHOW.forEach(([id, x], i) => SM.drawSprite(g, id, x, 60 + SM.rnd(Math.sin(tt / 520 + i * 2) * 2), 1));
     },
     drawUI(h) {
       const glow = h.createRadialGradient(80, 26, 4, 80, 26, 70);
@@ -122,12 +137,31 @@
   };
 
   // ---------- 起動 ----------
+  function updateJourney() {
+    if (!SM.state || !world.map) return;
+    const f = SM.state.flags, b = SM.battle.B;
+    const goal = b ? (b.waiting ? 'コマンドを タップしても選べるよ' : 'わざの相性は ◎ 強い ・ △ 弱い')
+      : !f.starter ? '星読堂で ミオ博士に会おう'
+      : !f.shard ? 'ほしくず洞で ほしのかけらを探そう'
+      : !f.badge ? '町の南の 試練場に挑もう'
+      : !f.legend ? 'ほしくず洞の ほこらへ戻ろう'
+      : !f.rematch ? '試練場で カナメに再挑戦しよう' : 'なかまを育てて ほしノートを広げよう';
+    const set = (id, text) => {
+      const el = document.getElementById(id);
+      if (el.textContent !== text) el.textContent = text;
+    };
+    set('place', world.map.name);
+    set('journal', 'ほしノート  ' + Object.keys(SM.state.caught).length + ' / ' + SM.CREATURES.length);
+    set('goal', goal);
+  }
+
   function boot() {
     const cv = document.getElementById('game');
     gfx.init(cv);
     SM.save.loadSettings();
     A().setSfx(SM.cfg.sfx); A().setBgm(SM.cfg.bgm);
     SM.bindKeys(); SM.bindPad();
+    setInterval(updateJourney, 250);
     const fit = () => gfx.resize();
     addEventListener('resize', fit);
     addEventListener('orientationchange', fit);
