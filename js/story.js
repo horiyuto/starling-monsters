@@ -34,6 +34,12 @@
       defeat: ['ゴウ「はっはっは! いい あかりを もっとるな!」'],
       post: ['ゴウ「ほこらは もう すぐ そこだ。\nほしのかけらが ねむっとる はずだぞ。」']
     },
+    rematch: {
+      name: 'カナメ', look: 'keeper', team: [[17, 16], [25, 17], [13, 18]], pay: 30, boss: true,
+      pre: ['カナメ「灯りを つないで たたかうぞ。\nこんどの 試練は ひとあじ ちがうぞ!」'],
+      defeat: ['カナメ「みごと! きみたちの あかりは\n星のように まぶしいな。」'],
+      victory: ['カナメ「なかまの ちからを あわせて\nまた いどみに こい!」']
+    },
     keeper: {
       name: 'カナメ', look: 'keeper', team: [[12, 10], [27, 11], [13, 13]], pay: 60, boss: true,
       pre: [
@@ -310,7 +316,15 @@
     },
     keeper: async () => {
       const f = flags();
-      if (f.badge) { await say('カナメ「あかりの印の ぬしは いつでも ここへ こい。\nこれからも まちを たのんだぞ。」'); return; }
+      if (f.badge) {
+        if (await ui.ask('カナメ「星つなぎの試練に いどむか?\nあいては 3体、さいこう Lv18だ。」') !== 0) return;
+        const result = await fight('rematch');
+        if (result.won && !f.rematch) {
+          f.rematch = true;
+          await gift('silver', 3, '星つなぎの試練を こえた!\nぎんのランタンを 3こ もらった!');
+        }
+        return;
+      }
       const r = await fight('keeper');
       if (!r.won) return;
       f.badge = true;

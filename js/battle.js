@@ -17,7 +17,7 @@
 
   // ---- 背景 ----
   const THEMES = {
-    grass: { sky: ['#7cc8f2', '#9fd8f6', '#c4e8fa', '#e0f3fc'], far: '#86cba0', g1: '#74c15f', g2: '#62ad52', plat: '#93d474', hill: true },
+    grass: { sky: ['#383a93', '#8664bf', '#ffa99e', '#ffdf99'], far: '#726399', g1: '#408b86', g2: '#306775', plat: '#7fce9d', hill: true },
     cave: { sky: ['#0e0a22', '#161030', '#1d1640', '#251c4e'], far: '#2c2352', g1: '#322a52', g2: '#2a2345', plat: '#51477e', cave: true },
     hall: { sky: ['#17123a', '#1d1745', '#241d52', '#2c2460'], far: '#33296a', g1: '#3a3070', g2: '#443a82', plat: '#6a5ec0', hall: true }
   };
@@ -39,15 +39,24 @@
     }
     g.fillStyle = th.far;
     if (th.hill) {
+      ell(g, 144, 15, 8, 8, '#ffedaa');
+      ell(g, 141, 12, 7, 7, '#6652ae');
+      for (let i = 0; i < 48; i++) {
+        const x = Math.floor(SM.hash(i, 8, 1) * W), y = Math.floor(SM.hash(i, 8, 2) * 42);
+        g.fillStyle = Math.sin(B.t / 410 + i) > 0 ? '#fff6c2' : '#ded2ff';
+        g.fillRect(x, y, 1, 1);
+        if (i % 6 === 0) { g.fillRect(x - 1, y, 3, .5); g.fillRect(x, y - 1, .5, 3); }
+      }
       for (let x = 0; x < W; x += 0.5) {
         const y = SM.rnd(62 - (8 + 6 * Math.sin(x / 17) + 4 * Math.sin(x / 7 + 1)));
         g.fillStyle = th.far; g.fillRect(x, y, 0.5, 64 - y);
         g.fillStyle = shade(th.far, 0.22); g.fillRect(x, y, 0.5, 1);
       }
-      for (let i = 0; i < 9; i++) { // 遠くの小さな木々
-        const x = 6 + i * 19 + Math.floor(SM.hash(i, 4, 2) * 8), y = 56 + Math.floor(SM.hash(i, 5, 2) * 3);
-        g.fillStyle = shade(th.far, -0.18); g.fillRect(x - 1.5, y - 4, 3, 4.5); g.fillRect(x - 1, y - 5.5, 2, 1.5);
-        g.fillStyle = shade(th.far, 0.1); g.fillRect(x - 1, y - 4, 0.5, 3.5);
+      for (let i = 0; i < 34; i++) {
+        const x = i * 5, y = 47 + Math.floor(SM.hash(i, 5, 2) * 11);
+        g.fillStyle = i % 2 ? '#36466b' : '#41537c';
+        for (let j = 0; j < 6; j++) g.fillRect(x - j, y + j * 2, j * 2 + 1, 2);
+        g.fillRect(x - 2, y + 10, 5, 7);
       }
     } else if (th.cave) {
       for (let x = 0; x < W; x += 0.5) {
@@ -90,24 +99,31 @@
     };
     pad(POS.foe, 56, 34, 7);
     pad(POS.me, 92, 38, 8);
+    for (let i = 0; i < 15; i++) {
+      const x = SM.rnd(i * 11 + 3 * Math.sin(i + B.t / 950));
+      const y = SM.rnd(46 + (i * 13 % 49) + 3 * Math.cos(i + B.t / 710));
+      g.fillStyle = 'rgba(255,232,131,.22)'; g.fillRect(x - 1, y - 1, 3, 3);
+      g.fillStyle = '#fff2a9'; g.fillRect(x, y, 1, 1);
+    }
   }
 
   // ---- 画面（スプライトと情報枠）----
   const stats = m => SM.calcStats(m);
   function infoBox(h, x, y, w, m, side) {
-    const mx = SM.maxHp(m), hh = side === 'me' ? 32 : 26;
+    const caught = side === 'foe' && B.kind === 'wild' && SM.state.caught[m.sp];
+    const mx = SM.maxHp(m), hh = side === 'me' || m.st || caught ? 32 : 26;
     gfx.box(h, x, y, w, hh);
     gfx.text(h, nm(m), x + 5, y + 3, '#fff');
     gfx.text(h, 'Lv' + m.lv, x + w - 5, y + 3, '#cfc7ff', 8, 'right');
     gfx.text(h, 'HP', x + 5, y + 13, '#ffd23a');
     const f = clamp(B.hpS[side] / mx, 0, 1);
     gfx.bar(h, x + 19, y + 17, w - 25, f, ui.hpCol(f));
-    ui.stTag(h, m, x + 5, y + hh - 9 - (side === 'me' ? 0 : 0));
+    ui.stTag(h, m, x + 5, y + 21);
     if (side === 'me') {
       gfx.text(h, Math.max(0, Math.ceil(B.hpS.me)) + '/' + mx, x + w - 5, y + 20, '#cfc7ff', 8, 'right');
       gfx.bar(h, x + 5, y + 28, w - 10, B.expS, '#58b4ff');
-    } else if (B.kind === 'wild' && SM.state.caught[m.sp]) {
-      gfx.text(h, '●', x + w - 5, y + 13, '#ffd23a', 8, 'right');
+    } else if (caught) {
+      gfx.text(h, '● なかま', x + w - 5, y + 22, '#ffd23a', 7, 'right');
     }
   }
   function drawLantern(h, x, y, tilt, glow, sc) {
@@ -133,7 +149,13 @@
       const [cx, cy] = [POS[f.side][0] + B.sp[f.side].dx, POS[f.side][1] + B.sp[f.side].dy];
       const k = f.k;
       h.fillStyle = f.col;
-      if (f.kind === 'burst') {
+      if (f.kind === 'damage') {
+        const y = q(cy - 12 - 12 * (1 - (1 - k) ** 3));
+        h.globalAlpha = Math.min(1, (1 - k) * 4);
+        for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) gfx.text(h, f.text, cx + dx, y + dy, '#17112e', 12, 'center');
+        gfx.text(h, f.text, cx, y, f.col, 12, 'center');
+        h.globalAlpha = 1;
+      } else if (f.kind === 'burst') {
         for (let i = 0; i < 12; i++) {
           const a = i * Math.PI / 6 + 0.4 + (i % 2) * 0.12, r = 5 + k * (i % 2 ? 18 : 25), s = Math.max(0.5, q(3.5 * (1 - k) * (i % 2 ? 0.7 : 1)));
           h.fillRect(q(cx + Math.cos(a) * r - s / 2), q(cy + Math.sin(a) * r - s / 2), s, s);
@@ -208,11 +230,12 @@
     await SM.tween(250 + 450 * Math.min(1, d / SM.maxHp(mon(side))), k => { B.hpS[side] = from + (to - from) * k; });
     B.hpS[side] = to;
   };
-  const fx = async (kind, side, col, ms) => {
-    const f = { kind, side, col, k: 0 };
-    B.fx.push(f);
+  const fx = async (kind, side, col, ms, text) => {
+    const f = { kind, side, col, text, k: 0 };
+    const effects = B.fx;
+    effects.push(f);
     await SM.tween(ms || 320, k => { f.k = k; });
-    B.fx.splice(B.fx.indexOf(f), 1);
+    effects.splice(effects.indexOf(f), 1);
   };
   const lunge = async side => {
     const s = B.sp[side], dir = side === 'me' ? 1 : -1;
@@ -297,12 +320,14 @@
     if (!accOk(mv)) { A().sfx('miss'); await msg(mv.p > 0 ? 'こうげきは はずれた!' : 'しかし うまく いかなかった!'); return; }
     const col = SM.TYPES[mv.t].col;
     if (mv.p > 0) {
+      A().sfx('launch', { type: mv.t });
       await lunge(side);
       const r = SM.calcDamage(a, B.stg[side], mv, d, B.stg[o]);
       A().sfx(r.crit ? 'crit' : r.eff > 1 ? 'super' : r.eff < 1 ? 'weak' : 'hit');
       B.sp[o].blink = 360;
       SM.shake(r.crit || r.eff > 1 ? 4 : 2, 200);
       fx('burst', o, col, 340);
+      fx('damage', o, r.crit || r.eff > 1 ? '#ffe45a' : '#fff', 700, '-' + Math.min(d.hp, r.dmg) + (r.crit ? '!' : ''));
       d.hp = Math.max(0, d.hp - r.dmg);
       await hpTo(o, d.hp);
       if (r.crit) await msg('いいところに はいった!');
@@ -491,13 +516,21 @@
       const L = {
         draw(h) {
           gfx.box(h, 2, 100, 70, 42);
-          ui.wrap(nm(B.me) + 'は どうする?', 56).slice(0, 3).forEach((ln, i) => gfx.text(h, ln, 8, 105 + i * 12, '#fff'));
+          gfx.text(h, 'どうする？', 9, 106, '#ffe9a0', 9);
+          ui.chip(h, 9, 122, SM.typeOf(B.me));
+          gfx.text(h, 'VS', 36, 123, '#cfc7ff', 8, 'center');
+          ui.chip(h, 52, 122, SM.typeOf(B.foe));
           gfx.box(h, 74, 100, 84, 42);
           items.forEach((s, i) => {
             const cx = 83 + (i % 2) * 40, cy = 108 + Math.floor(i / 2) * 16;
             gfx.text(h, s, cx, cy, '#fff');
             if (i === sel) gfx.tri(h, cx - 6, cy + 1.5, '#ffe45a', 'right');
           });
+        },
+        tap(x, y) {
+          if (x < 74 || x >= 158 || y < 100 || y >= 142) return;
+          sel = (x >= 116 ? 1 : 0) + (y >= 121 ? 2 : 0);
+          L.key('a');
         },
         key(k) {
           if (k === 'left' || k === 'right') sel ^= 1;
@@ -515,8 +548,11 @@
     const m = B.me;
     if (!m.mv.some(v => v.pp > 0)) { await msg('つかえる わざが ない!'); return 'akugaki'; }
     const i = await ui.list({
-      items: m.mv.map(v => ({ t: SM.MOVES[v.id].n, dim: v.pp <= 0 })),
-      x: 2, y: 82, w: 102, rows: 4, lh: 13, start: B.lastMove || 0,
+      items: m.mv.map(v => {
+        const move = SM.MOVES[v.id], mul = SM.typeMul(move.t, SM.typeOf(B.foe));
+        return { t: move.n, dim: v.pp <= 0, r: !move.p ? '変化' : mul > 1 ? '◎強い' : mul < 1 ? '△弱い' : '等倍' };
+      }),
+      x: 2, y: 99, w: 102, rows: 4, lh: m.mv.length === 4 ? 9 : 11, start: B.lastMove || 0,
       under: (h, sel) => {
         const v = m.mv[sel]; if (!v) return;
         const mv = SM.MOVES[v.id];

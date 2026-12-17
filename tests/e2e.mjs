@@ -133,7 +133,18 @@ async function run() {
     }
     ok(met, '草むらを歩くと 野生の いきものに であう', { steps: guard });
     await waitFor('SM.battle.B && SM.battle.B.waiting', 15000, 'コマンド入力待ち');
+    await sleep(300);
     await shot('battle-cmd');
+    const point = await E(`(() => {
+      const r = document.getElementById('game').getBoundingClientRect();
+      return { x: r.left + r.width * 95 / 160, y: r.top + r.height * 111 / 144, id: 1 };
+    })()`);
+    await b.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+    await b.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await waitFor('!SM.battle.B.waiting && !!SM.input.top().tap', 2000, '直接タップで わざ一覧をひらく');
+    await shot('moves');
+    await b.tap('KeyX');
+    await waitFor('SM.battle.B.waiting', 2000, 'わざ一覧から もどる');
     const bk = await E(`(async () => { const calls = [], o = SM.drawSprite; SM.drawSprite = function (c, id, x, y, sc, sil, fl, opt) { calls.push([id, !!(opt && opt.back)]); return o.apply(this, arguments); }; await new Promise(r => setTimeout(r, 150)); SM.drawSprite = o; return { calls, me: SM.battle.B.me.sp, foe: SM.battle.B.foe.sp }; })()`);
     ok(bk.calls.some(c => c[0] === bk.me && c[1]) && !bk.calls.some(c => c[0] === bk.foe && c[1] && c[0] !== bk.me), '戦いで じぶんの いきものは うしろ姿、あいては 正面', bk);
     const vw = await E(`(() => { let n = 0; const o = SM.audio.cry; SM.audio.cry = () => { n++; return 0; }; const V = SM.ui.viewer(); V.set(7); V.set(7); const a = !!V.pose(); V.set(null); const mid = V.pose(); V.set(7); globalThis.__V = V; SM.audio.cry = o; return { n, a, mid }; })()`);
