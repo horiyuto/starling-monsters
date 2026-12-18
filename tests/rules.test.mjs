@@ -114,6 +114,24 @@ test('進化：しんかレベルで だけ 起き、HPの割合を保ち、輪�
   assert.ok(Math.abs(m.hp / SM.maxHp(m) - f) < 0.05);
 });
 
+test('ほしのしおり：捕まえた種類と 各試練の結果を 既存のきろくから 復元する', () => {
+  const state = {
+    caught: { 4: true, 7: true, 32: false, 999: true },
+    seen: { 3: true, 32: true }, flags: { starter: true, shard: true, badge: true }
+  };
+  const earned = () => Array.from(SM.milestones(state).filter(e => e.done), e => e.title);
+  assert.deepEqual(earned(), ['はじまりの灯', 'ほしくずの探し手', '町をてらす灯']);
+  assert.equal(SM.milestones(state)[1].progress, '2 / 3');
+  state.caught[32] = true;
+  assert.deepEqual(earned(), ['はじまりの灯', 'なかまの輪', 'ほしくずの探し手', '町をてらす灯']);
+  for (const id of [1, 2, 3, 5]) state.caught[id] = true;
+  state.flags.rematch = true;
+  assert.equal(SM.milestones(state)[4].progress, '7 / 8');
+  assert.ok(!earned().includes('星の書き手') && !earned().includes('ほこらの友'));
+  state.caught[40] = true; state.flags.legend = true;
+  assert.equal(earned().length, 7);
+});
+
 test('野生の出現表：実在する いきもの・レベルの範囲が正しい', () => {
   for (const [key, t] of Object.entries(SM.ENC)) {
     assert.ok(t.rate > 0 && t.rate < 1, key);

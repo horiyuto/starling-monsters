@@ -21,8 +21,8 @@ const SAVE = {
 
 async function run() {
   const { server, port } = await serve();
-  const b = await launch({ width: 420, height: 860 });
-  const { E, shot, st, info, A, waitFor, mashToControl, walkTo, faceTalk, playBattle, throwLanterns } = makeCtx(b, SHOTS);
+  const b = await launch({ width: 1024, height: 768 });
+  const { E, shot, canvasText, st, info, A, waitFor, mashToControl, walkTo, faceTalk, playBattle, throwLanterns } = makeCtx(b, SHOTS);
   const url = `http://127.0.0.1:${port}/index.html`;
   const ready = '!!(globalThis.SM && SM.test && SM.scene)';
   const here = async map => { await waitFor(`SM.test.info().map === "${map}" && SM.test.info().control`, 12000, map + 'に着く'); return info(); };
@@ -51,7 +51,6 @@ async function run() {
   const sideFight = async () => { if (await E('!!SM.battle.B')) await winBattle('とちゅうの 野生'); };
 
   try {
-    await b.mobile(390, 780);
     await b.goto(url);
     await waitFor(ready, 8000, 'ゲーム起動');
     await E('localStorage.clear()');
@@ -60,17 +59,32 @@ async function run() {
     await waitFor(ready, 8000, '再起動');
     await E(HELPERS);
     await E('SM.test.config({ fast: true, walk: 1, speed: 2 })');
+    await E(`window.milestoneCount = 0;
+      const play = SM.audio.playMilestone.bind(SM.audio);
+      SM.audio.playMilestone = () => { milestoneCount++; play(); };`);
     await sleep(300);
     await A(); // つづきから
     await here('town');
     let s = await st();
     ok(s.party.length === 3 && s.party[0].lv === 30, 'つよいなかまで はじまる');
 
+    step('旧きろくのしおりを PC で ひらく');
+    ok(await E('getComputedStyle(document.getElementById("controls")).display === "none"'), 'PCで 画面のボタンは 隠れる');
+    await b.tap('Escape');
+    await b.tap('ArrowUp'); await b.tap('ArrowUp');
+    await A();
+    const old = await canvasText();
+    ok(old.includes('★ はじまりの灯') && old.includes('★ なかまの輪') && old.includes('3 / 8'), '旧きろくの 称号も さかのぼって 灯る', old);
+    ok(await E('milestoneCount === 0'), '旧きろくを よみこんでも お祝いは 鳴らない');
+    await shot('milestones-pc');
+    await backOut();
+
     // ---------- よろず屋 ----------
     step('よろず屋で かいものを する');
     await walkTo(17, 11);
     await here('shop');
     await walkTo(3, 3);
+    await waitFor('T.I().x === 3 && T.I().y === 3', 2000, 'よろず屋の カウンター前');
     const money0 = (await st()).money, lantern0 = (await st()).bag.lantern;
     await faceTalk('up');
     await sleep(600);
@@ -167,6 +181,7 @@ async function run() {
     await mashToControl();
     s = await st();
     ok(s.flags.shard === true && s.bag.shard === 1, 'ほしのかけらを てにいれる', { shard: s.bag.shard });
+    await waitFor('milestoneCount === 1', 8000, 'かけらの お祝い');
 
     // ---------- 試練場 ----------
     step('かなめ石の試練場で あかりの印を てにいれる');
@@ -178,13 +193,17 @@ async function run() {
     await winBattle('試練場の だいいちもん');
     ok((await st()).flags.t_hall_t1 === true, '試練場の トレーナーに 勝てる');
     await walkTo(3, 4);
+    await waitFor('T.I().x === 3 && T.I().y === 4', 2000, 'カナメの 前');
     await faceTalk('up');
     await winBattle('試練場の ぬし');
     s = await st();
     ok(s.flags.badge === true, 'あかりの印を もらえる', s.flags);
+    await waitFor('milestoneCount === 2', 8000, 'あかりの印の お祝い');
 
     // ---------- 伝説 ----------
     step('ほこらで 伝説の いきものに であう');
+    const species = Object.keys(s.caught).length;
+    ok(species === 7, '進化で ほしノートが 7しゅるいに なる', species);
     await loadMap('cave', 9, 2, 'up');
     await faceTalk('up');
     await sleep(500);
@@ -197,6 +216,9 @@ async function run() {
     await mashToControl();
     s = await st();
     ok(s.flags.legend === true && [...s.party, ...s.box].some(m => m.sp === 40), 'ホウキボシを つかまえる', { throws, legend: s.flags.legend });
+    await waitFor('milestoneCount === 3', 8000, 'ほこらの お祝い');
+    const batch = await canvasText();
+    ok(batch.includes('ほしのしおり +2') && batch.includes('ほこらの友'), '捕獲で 二つの称号が 灯っても お祝いは 一度だけ', batch);
 
     step('星つなぎの試練の 初勝利と再挑戦');
     await loadMap('hall', 3, 4, 'up');
@@ -209,7 +231,9 @@ async function run() {
       await winBattle('星つなぎの試練');
       s = await st();
       ok(s.flags.rematch && s.bag.silver === silver + 3, 'ぎんのランタンは 初勝利のみ（' + (round + 1) + '戦目）');
+      if (round === 0) await waitFor('milestoneCount === 4', 6000, '星つなぎの お祝い');
     }
+    ok(await E('milestoneCount === 4'), '星つなぎの試練の お祝いも 初勝利のみ');
 
     // ---------- 負けたとき ----------
     step('負けると ともしび亭で めざめる');

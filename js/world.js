@@ -12,6 +12,21 @@
 
   let M = null, hero = null, npcs = [], t = 0, grace = 0, lockN = 0, camPad = 0, wanderT = 1500, cool = 0;
   let cam = { x: 0, y: 0 }, banner = null;
+  const lit = new Set(), pendingMilestones = [];
+  let milestoneCard = null;
+  const MILESTONE_MS = 2600;
+
+  function collectMilestones(notify) {
+    for (const e of SM.milestones(S())) {
+      if (!e.done || lit.has(e.title)) continue;
+      lit.add(e.title);
+      if (notify) pendingMilestones.push(e.title);
+    }
+  }
+  function dismissMilestone() {
+    milestoneCard = null;
+    A().cancelMilestone();
+  }
 
   // ---------- 人物・マップの実体 ----------
   const mkEnt = def => ({
@@ -45,6 +60,7 @@
   }
 
   function setMap(id, x, y, dir) {
+    dismissMilestone();
     M = SM.MAPS[id];
     if (!M) throw new Error('map not found: ' + id);
     hero = { x, y, px: x, py: y, dir: dir || 'down', mv: null, step: 0, turnT: 0, bumpT: 0, look: SM.LOOKS[S().look || 'hero'] };
@@ -87,8 +103,12 @@
   const canControl = () => lockN === 0 && SM.scene === scene && SM.input.top() === handler;
 
   async function run(fn) {
+    dismissMilestone();
     lock();
-    try { await fn(); } catch (err) { console.error(err); } finally { unlock(); }
+    try { await fn(); } catch (err) { console.error(err); } finally {
+      unlock();
+      if (!lockN) collectMilestones(true);
+    }
   }
 
   function heroUpdate(dt) {
@@ -276,8 +296,9 @@
           const has = id => ui.itemCount(id) > 0;
           const items = [];
           if (has('note')) items.push({ k: 'dex', t: 'ほしノート' });
-          items.push({ k: 'party', t: 'なかま' }, { k: 'bag', t: 'どうぐ' }, { k: 'save', t: 'きろく' }, { k: 'cfg', t: 'せってい' }, { k: 'back', t: 'もどる' });
-          const i = await ui.list({ items: items.map(q => q.t), x: 92, y: 2, w: 66, rows: 6, start: sel });
+          items.push({ k: 'party', t: 'なかま' }, { k: 'bag', t: 'どうぐ' }, { k: 'save', t: 'きろく' }, { k: 'cfg', t: 'せってい' },
+            { k: 'marks', t: 'ほしのしおり' }, { k: 'back', t: 'もどる' });
+          const i = await ui.list({ items: items.map(q => q.t), x: 92, y: 2, w: 66, rows: 7, start: sel });
           if (i < 0) break;
           sel = i;
           const k = items[i].k;
@@ -285,6 +306,7 @@
           if (k === 'dex') await ui.dex();
           else if (k === 'party') await ui.partyMenu();
           else if (k === 'bag') await ui.bagMenu();
+          else if (k === 'marks') await ui.milestones();
           else if (k === 'cfg') await ui.settings(() => { if (SM.save) SM.save.saveSettings(); });
           else if (k === 'save') await saveGame();
         }
@@ -329,7 +351,18 @@
     camPad += ((SM.layers.length > 0 ? 1 : 0) - camPad) * Math.min(1, dt / 110);
     if (banner) { banner.t += dt; if (banner.t > 2200) banner = null; }
     heroUpdate(dt);
-    if (canControl()) wander(dt);
+    if (milestoneCard) {
+      milestoneCard.t += dt;
+      if (milestoneCard.t >= MILESTONE_MS) milestoneCard = null;
+    }
+    if (canControl()) {
+      if (!milestoneCard && pendingMilestones.length && !document.hidden && SM.fx.fade === 0 && (!A().sfxOn || !A().jingle)) {
+        const titles = pendingMilestones.splice(0);
+        milestoneCard = { title: titles[titles.length - 1], n: titles.length, t: 0 };
+        A().playMilestone();
+      }
+      wander(dt);
+    }
   }
 
   function drawWorld(g) {
@@ -367,7 +400,22 @@
       gr.addColorStop(0, 'rgba(6,5,24,0)'); gr.addColorStop(1, 'rgba(6,5,24,0.84)');
       h.fillStyle = gr; h.fillRect(0, 0, W, H);
     }
-    if (banner) {
+    if (milestoneCard) {
+      const { title, n, t } = milestoneCard;
+      h.save();
+      h.globalAlpha = Math.min(1, (t + 16) / 180, (MILESTONE_MS - t) / 350);
+      gfx.box(h, 12, 4, W - 24, 32, { edge: '#ffdc72', in: '#7650a0', bg: '#21183a' });
+      gfx.text(h, 'ほしのしおり +' + n, W / 2, 9, '#cfc7ff', 7, 'center');
+      gfx.text(h, title, W / 2, 20, '#ffe9a0', 10, 'center');
+      for (const x of [25, W - 25]) {
+        const r = 3 + Math.sin(t / 250 + x) * 1.5;
+        h.fillStyle = '#ffe45a';
+        h.beginPath();
+        h.moveTo(x, 21 - r); h.lineTo(x + 2, 21); h.lineTo(x, 21 + r); h.lineTo(x - 2, 21);
+        h.fill();
+      }
+      h.restore();
+    } else if (banner) {
       const a = banner.t < 250 ? banner.t / 250 : banner.t > 1900 ? Math.max(0, (2200 - banner.t) / 300) : 1;
       h.globalAlpha = a;
       const w = Math.ceil(gfx.textW(banner.text, 8)) + 16;
@@ -385,6 +433,8 @@
     // マップを読み込んでフィールドを表示状態にする（画面の明暗はよびだし側で行う）
     enter(id, x, y, dir) {
       lockN = 0; cool = 0; camPad = 0; grace = 2; t = 0;
+      lit.clear(); pendingMilestones.length = 0;
+      collectMilestones(false);
       setMap(id, x, y, dir);
       A().music(M.music);
       SM.setScene(scene);
@@ -393,7 +443,7 @@
     get map() { return M; },
     get hero() { return hero; },
     get npcs() { return npcs; },
-    lock, unlock, run, ent, face, slide, walk, load, tileAt, npcAt, visible, blocked, canControl,
+    lock, unlock, run, ent, face, slide, walk, load, tileAt, npcAt, visible, blocked, canControl, dismissMilestone,
     heroStand(x, y, dir) { hero.x = hero.px = x; hero.y = hero.py = y; if (dir) hero.dir = dir; sync(); },
     info() {
       return { map: M && M.id, x: hero && hero.x, y: hero && hero.y, dir: hero && hero.dir, moving: !!(hero && hero.mv), locked: lockN > 0, control: canControl(), layers: SM.layers.length, grace };

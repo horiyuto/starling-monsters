@@ -495,6 +495,25 @@
     }).then(() => res());
   });
 
+  ui.milestones = () => {
+    const entries = SM.milestones(SM.state), lit = entries.filter(e => e.done).length;
+    return ui.list({
+      items: entries.map(e => ({
+        t: (e.done ? '★ ' : '☆ ') + e.title, col: e.done ? '#ffe9a0' : '#cfc7ff',
+        r: e.progress || (e.done ? 'たっせい' : '')
+      })),
+      x: 4, y: 14, w: 152, rows: entries.length, lh: 11,
+      start: Math.max(0, entries.findIndex(e => !e.done)),
+      under: h => {
+        ui.panel(h);
+        gfx.text(h, 'ほしのしおり', 6, 4, '#ffe45a');
+        gfx.text(h, '灯した星 ' + lit + ' / ' + entries.length, 154, 4, '#ffe9a0', 8, 'right');
+      },
+      desc: i => entries[i].hint + '\nB でもどる',
+      onA: () => true
+    });
+  };
+
   // ---- せってい ----
   ui.settings = async onChange => {
     const speedName = ['', 'おそい', 'ふつう', 'はやい'];

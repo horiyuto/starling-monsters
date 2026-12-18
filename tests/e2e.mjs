@@ -15,7 +15,7 @@ const tally = counts();
 async function run() {
   const { server, port } = await serve();
   const b = await launch({ width: 420, height: 860 });
-  const { E, shot, st, info, A, waitFor, mashToControl, walkTo, faceTalk } = makeCtx(b, SHOTS);
+  const { E, shot, canvasText, touch, st, info, A, waitFor, mashToControl, walkTo, faceTalk } = makeCtx(b, SHOTS);
 
   try {
     await b.mobile(390, 780);
@@ -33,10 +33,7 @@ async function run() {
     await shot('title');
 
     // 画面上の A ボタン（タッチ）で「はじめから」
-    const r = await E('(() => { const r = document.getElementById("btn-a").getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()');
-    await b.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: r[0], y: r[1], id: 1 }] });
-    await sleep(60);
-    await b.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await touch('btn-a');
     await sleep(250);
     await shot('name');
     await A(); await sleep(200); // ソラ
@@ -102,6 +99,9 @@ async function run() {
 
     // ---------- はじめの1ぴきをえらぶ ----------
     step('はじめの1ぴきを えらぶ');
+    await E(`window.milestoneCount = 0;
+      const play = SM.audio.playMilestone.bind(SM.audio);
+      SM.audio.playMilestone = () => { milestoneCount++; play(); };`);
     w = await walkTo(3, 4);
     await E(`T.turn('up')`);
     await b.tap('KeyZ', 30); await sleep(150);
@@ -110,6 +110,22 @@ async function run() {
     s = await st();
     ok(s.party.length === 1 && s.party[0].sp === 4 && s.flags.starter, 'ホシトカゲが なかまに なった', s.party.map(m => m.sp));
     ok(s.bag.lantern === 5 && s.bag.note === 1, 'ランタンと ほしノートを もらえる', s.bag);
+
+    step('ほしのしおり：スマホで 次の目標を みる');
+    await waitFor('milestoneCount === 1', 8000, 'はじまりの灯の 鈴');
+    ok((await canvasText()).includes('はじまりの灯'), '最初のなかまで 称号が 出る');
+    await shot('milestone-toast');
+    await touch('btn-menu');
+    await touch('game', 125 / 160, 69 / 144);
+    let text = await canvasText();
+    ok(text.includes('★ はじまりの灯') && text.includes('1 / 3') && text.includes('ほしノートに 3しゅるい。'), '達成済みの星と 次の目標が わかる', text);
+    await shot('milestones-mobile');
+    await touch('game', 80 / 160, 46 / 144);
+    text = await canvasText();
+    ok(text.includes('ほしくず洞の ほこらで'), 'しおりの 別の目標も 直接タップで えらべる', text);
+    await touch('btn-b');
+    await touch('btn-b');
+    ok((await info()).control && await E('milestoneCount === 1'), 'しおりを閉じても 鈴は 鳴り直さない');
 
     // ---------- 町から1ばんどうろへ ----------
     step('ひだまり道へ');
@@ -158,11 +174,12 @@ async function run() {
     let throws = 0;
     for (;;) {
       await sleep(40);
-      if (!(await E('!!SM.battle.B'))) break;
-      if (await E('SM.battle.B.waiting')) {
+      const battle = await E('SM.battle.B && { waiting: SM.battle.B.waiting, lastCmd: SM.battle.B.lastCmd }');
+      if (!battle) break;
+      if (battle.waiting) {
         if (throws >= 14) { ok(false, '14かい なげても つかまらない'); break; }
         throws++;
-        if (!(await E('SM.battle.B.lastCmd === 1'))) { await b.tap('ArrowRight', 30); await sleep(60); } // どうぐ（前回えらんだ位置から始まる）
+        if (battle.lastCmd !== 1) { await b.tap('ArrowRight', 30); await sleep(60); } // どうぐ（前回えらんだ位置から始まる）
         await A(); await sleep(150);                     // 開く
         await A(); await sleep(120);                     // ランタン
         if (throws === 1) await shot('battle-throw');
@@ -185,9 +202,10 @@ async function run() {
     await E('SM.battle.B.foe.hp = 1');
     guard = 0;
     for (;;) {
-      if (!(await E('!!SM.battle.B'))) break;
+      const waiting = await E('SM.battle.B ? !!SM.battle.B.waiting : null');
+      if (waiting === null) break;
       if (guard++ > 60) { ok(false, '勝てない'); break; }
-      if (await E('SM.battle.B.waiting')) { await A(); await sleep(150); await A(); await sleep(100); } else { await A(); await sleep(60); }
+      if (waiting) { await A(); await sleep(150); await A(); await sleep(100); } else { await A(); await sleep(60); }
     }
     await shot('after-battle');
     await mashToControl();
@@ -225,6 +243,62 @@ async function run() {
     ok(i.map === snap.map && i.x === snap.x && i.y === snap.y, 'いちも もとどおり', { i, snap });
     ok(s.money === snap.money && s.flags.starter && s.bag.note === 1, 'おかね・フラグ・どうぐも もとどおり');
     await shot('continued');
+    await touch('btn-menu');
+    await touch('game', 125 / 160, 69 / 144);
+    text = await canvasText();
+    ok(text.includes('★ はじまりの灯') && text.includes('2 / 3'), '再開後も 称号と 図鑑の種類数が もとどおり', text);
+    await touch('btn-b');
+    await touch('btn-b');
+
+    step('しおりの鈴：BGM・ミュート・タブ復帰・画面きりかえ');
+    const audio = await E(`(async () => {
+      const a = SM.audio, c = a.ctx;
+      if (!await T.until(() => c && c.state === 'running', 2000)) return { running: false };
+      const track = a.cur, original = a.osc, notes = [];
+      a.osc = function (...args) { if (args[6] === a.milestoneBus) notes.push(args[1]); return original.apply(this, args); };
+      const visible = (hidden) => {
+        Object.defineProperty(document, 'hidden', { value: hidden, configurable: true });
+        document.dispatchEvent(new Event('visibilitychange'));
+      };
+      try {
+        a.playMilestone();
+        const once = a.milestoneBus;
+        a.playMilestone();
+        const distinct = notes.length === 4 && notes.every((n, i) => !i || n > notes[i - 1]);
+        const noDuplicate = !!once && a.milestoneBus === once && a.cur === track;
+        const analyser = c.createAnalyser(), samples = new Float32Array(analyser.fftSize);
+        once?.connect(analyser);
+        const audible = await T.until(() => {
+          analyser.getFloatTimeDomainData(samples);
+          return samples.some(v => Math.abs(v) > 0.02);
+        }, 500);
+        a.setSfx(false);
+        a.playMilestone();
+        const sfxMuted = !a.milestoneBus && notes.length === 4 && a.cur === track;
+        a.setSfx(true); a.setBgm(false);
+        a.playMilestone();
+        const bgmMuted = !!a.milestoneBus && notes.length === 8;
+        visible(true);
+        const suspended = await T.until(() => c.state === 'suspended', 2000);
+        a.playMilestone();
+        const hidden = !a.milestoneBus && notes.length === 8;
+        visible(false);
+        const running = await T.until(() => c.state === 'running', 2000);
+        const resumed = !a.milestoneBus && notes.length === 8 && a.cur === track;
+        a.setBgm(true);
+        a.playMilestone();
+        await SM.world.load('town', 10, 8, 'down');
+        const transition = !a.milestoneBus && notes.length === 12 && a.cur !== track && a.want === 'town';
+        return { distinct, noDuplicate, audible, sfxMuted, bgmMuted, suspended, hidden, running, resumed, transition };
+      } finally {
+        delete document.hidden;
+        a.osc = original; a.setBgm(true); a.setSfx(true);
+      }
+    })()`);
+    ok(audio.distinct && audio.noDuplicate && audio.audible, '上がっていく 鈴の和音は 1回だけ、BGMは 止まらない', audio);
+    ok(audio.sfxMuted && audio.bgmMuted, '音楽と 効果音の ミュートは 独立', audio);
+    ok(audio.suspended && audio.hidden && audio.running && audio.resumed, '非表示で止まり、復帰しても 鈴が 鳴り直さない', audio);
+    ok(audio.transition, 'マップの 曲が 切り替わると 前の 鈴は 残らない', audio);
 
     ok(b.errors.length === 0, 'JSエラーが 1ども 出ていない', b.errors);
   } catch (e) {
