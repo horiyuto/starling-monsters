@@ -167,7 +167,7 @@
     addEventListener('orientationchange', fit);
     if (globalThis.ResizeObserver) new ResizeObserver(fit).observe(cv.parentElement);
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) { SM.input.releaseAll(); A().suspend(); } else A().resume();
+      if (document.hidden) { SM.input.releaseAll(); world.dismissMilestone(); A().suspend(); } else A().resume();
     });
     SM.setScene(title);
     A().music('title');

@@ -18,6 +18,16 @@ export const HELPERS = `(() => {
   const fire = (type, code) => dispatchEvent(new KeyboardEvent(type, { code, bubbles: true, cancelable: true }));
   const nap = ms => new Promise(r => setTimeout(r, ms));
   const until = async (fn, ms) => { const t0 = performance.now(); while (!fn()) { if (performance.now() - t0 > (ms || 5000)) return false; await nap(6); } return true; };
+  // 歩行の更新と同じフレームで到着を調べ、短い fast の歩行でも押しすぎない。
+  const untilFrame = (fn, ms) => new Promise(resolve => {
+    const end = performance.now() + ms;
+    const poll = () => {
+      if (fn()) resolve(true);
+      else if (performance.now() >= end) resolve(false);
+      else requestAnimationFrame(poll);
+    };
+    requestAnimationFrame(poll);
+  });
   const I = () => SM.test.info();
   window.T = {
     until, I,
@@ -30,7 +40,7 @@ export const HELPERS = `(() => {
         if (cur.map !== startMap || cur.locked) { good = false; break; }
         const tx = cur.x + DV[d][0] * k, ty = cur.y + DV[d][1] * k;
         fire('keydown', CODE[d]);
-        const reached = await until(() => { const q = I(); return (q.x === tx && q.y === ty) || q.map !== startMap || q.locked; }, 700 * k + 1500);
+        const reached = await untilFrame(() => { const q = I(); return (q.x === tx && q.y === ty) || q.map !== startMap || q.locked; }, 700 * k + 1500);
         fire('keyup', CODE[d]);
         await until(() => !I().moving, 1500);
         const q = I();
@@ -46,6 +56,19 @@ export const HELPERS = `(() => {
 export function makeCtx(b, shotsDir) {
   const E = x => b.eval(x);
   const shot = async name => { if (shotsDir) await b.screenshot(path.join(shotsDir, name + '.png')); };
+  const canvasText = () => E(`(() => {
+    const text = SM.gfx.text, seen = [];
+    SM.gfx.text = (h, s, ...args) => { seen.push(s); text(h, s, ...args); };
+    try { SM.render(); } finally { SM.gfx.text = text; }
+    return seen;
+  })()`);
+  const touch = async (id, x = 0.5, y = 0.5) => {
+    const p = await E(`(() => { const r = document.getElementById(${JSON.stringify(id)}).getBoundingClientRect();
+      return { x: r.x + r.width * ${x}, y: r.y + r.height * ${y}, id: 1 }; })()`);
+    await b.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [p] });
+    await sleep(60);
+    await b.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  };
   const st = () => E('JSON.parse(JSON.stringify(SM.test.state()))');
   const info = () => E('SM.test.info()');
   const A = async (times = 1) => { for (let i = 0; i < times; i++) { await b.tap('KeyZ', 30); await sleep(45); } };
@@ -98,5 +121,5 @@ export function makeCtx(b, shotsDir) {
     ok(false, '戦いが 終わらない', await info());
     return throws;
   };
-  return { E, shot, st, info, A, waitFor, mashToControl, walkTo, faceTalk, playBattle, throwLanterns };
+  return { E, shot, canvasText, touch, st, info, A, waitFor, mashToControl, walkTo, faceTalk, playBattle, throwLanterns };
 }

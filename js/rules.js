@@ -96,4 +96,20 @@
     const e = R.weighted(t.list, x => x[3]);
     return SM.newMon(e[0], R.range(e[1], e[2]));
   };
+
+  // しおりは 既存のきろくから 復元する。どうぐのごほうびや 物語の進行には 影響しない。
+  SM.milestones = ({ flags, caught }) => {
+    const n = SM.CREATURES.filter(c => caught[c.id]).length;
+    const collect = (title, hint, goal) => ({ title, hint, done: n >= goal, progress: Math.min(n, goal) + ' / ' + goal });
+    const story = (title, hint, flag) => ({ title, hint, done: !!flags[flag] });
+    return [
+      story('はじまりの灯', '星読堂で はじめの なかまを えらぼう。', 'starter'),
+      collect('なかまの輪', 'ほしノートに 3しゅるい。\nつかまえたり しんかさせたり しよう。', 3),
+      story('ほしくずの探し手', 'ほしくず洞の ほこらで\nほしのかけらを みつけよう。', 'shard'),
+      story('町をてらす灯', 'かなめ石の 試練場で\nカナメに 勝とう。', 'badge'),
+      collect('星の書き手', 'ほしノートに 8しゅるい。\nそろったら ミオ博士に 会おう。', 8),
+      story('ほこらの友', 'あかりの印を もって ほこらへ。\nホウキボシを なかまに しよう。', 'legend'),
+      story('星をつなぐ者', 'あかりの印を てにいれたら\nカナメの 星つなぎの試練に 勝とう。', 'rematch')
+    ];
+  };
 })(globalThis.SM = globalThis.SM || {});
