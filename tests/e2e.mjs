@@ -174,11 +174,12 @@ async function run() {
     let throws = 0;
     for (;;) {
       await sleep(40);
-      if (!(await E('!!SM.battle.B'))) break;
-      if (await E('SM.battle.B.waiting')) {
+      const battle = await E('SM.battle.B && { waiting: SM.battle.B.waiting, lastCmd: SM.battle.B.lastCmd }');
+      if (!battle) break;
+      if (battle.waiting) {
         if (throws >= 14) { ok(false, '14かい なげても つかまらない'); break; }
         throws++;
-        if (!(await E('SM.battle.B.lastCmd === 1'))) { await b.tap('ArrowRight', 30); await sleep(60); } // どうぐ（前回えらんだ位置から始まる）
+        if (battle.lastCmd !== 1) { await b.tap('ArrowRight', 30); await sleep(60); } // どうぐ（前回えらんだ位置から始まる）
         await A(); await sleep(150);                     // 開く
         await A(); await sleep(120);                     // ランタン
         if (throws === 1) await shot('battle-throw');
@@ -201,9 +202,10 @@ async function run() {
     await E('SM.battle.B.foe.hp = 1');
     guard = 0;
     for (;;) {
-      if (!(await E('!!SM.battle.B'))) break;
+      const waiting = await E('SM.battle.B ? !!SM.battle.B.waiting : null');
+      if (waiting === null) break;
       if (guard++ > 60) { ok(false, '勝てない'); break; }
-      if (await E('SM.battle.B.waiting')) { await A(); await sleep(150); await A(); await sleep(100); } else { await A(); await sleep(60); }
+      if (waiting) { await A(); await sleep(150); await A(); await sleep(100); } else { await A(); await sleep(60); }
     }
     await shot('after-battle');
     await mashToControl();
