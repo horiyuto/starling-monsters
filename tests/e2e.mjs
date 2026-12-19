@@ -33,7 +33,22 @@ async function run() {
     await shot('title');
 
     // 画面上の A ボタン（タッチ）で「はじめから」
+    ok(await E('!SM.audio.ready'), '操作するまで音を出さない');
     await touch('btn-a');
+    const hasMusic = name => E(`(async () => {
+      const a = SM.audio;
+      if (!await T.until(() => a.cur?.name === '${name}' && a.cur.source?.loop, 4000)) return false;
+      const s = a.cur.source, meter = a.ctx.createAnalyser(), samples = new Float32Array(meter.fftSize);
+      a.bgmBus.connect(meter);
+      try {
+        return s.buffer.numberOfChannels === 2 && s.loopStart > 0 && s.loopEnd < s.buffer.duration &&
+          await T.until(() => {
+            meter.getFloatTimeDomainData(samples);
+            return samples.some(v => Math.abs(v) > 0.01);
+          }, 1500);
+      } finally { a.bgmBus.disconnect(meter); }
+    })()`);
+    ok(await hasMusic('title'), '最初のタップでステレオのタイトル曲が流れる');
     await sleep(250);
     await shot('name');
     await A(); await sleep(200); // ソラ
@@ -136,6 +151,7 @@ async function run() {
     await waitFor('SM.test.info().map === "route1" && SM.test.info().control');
     await shot('route1');
     ok((await info()).map === 'route1', 'ひだまり道に出られる');
+    ok(await hasMusic('route1'), 'ひだまり道で冒険曲が流れる');
 
     // ---------- 草むらで遭遇 → 捕獲 ----------
     step('草むらで 野生と であう');
@@ -149,6 +165,7 @@ async function run() {
     }
     ok(met, '草むらを歩くと 野生の いきものに であう', { steps: guard });
     await waitFor('SM.battle.B && SM.battle.B.waiting', 15000, 'コマンド入力待ち');
+    ok(await hasMusic('battle'), '野生との戦いで戦闘曲に切り替わる');
     await sleep(300);
     await shot('battle-cmd');
     const point = await E(`(() => {
@@ -186,6 +203,7 @@ async function run() {
       } else { await A(); await sleep(60); }
     }
     await mashToControl();
+    ok(await hasMusic('route1') && await E('SM.audio.cur.offset > 0'), '捕獲のジングル後は冒険曲の続きに戻る');
     s = await st();
     ok(s.party.length === 2 && s.party[1].sp === foeSp, 'つかまえて なかまに くわわる', { party: s.party.map(m => m.sp), foeSp });
     ok(Object.keys(s.caught).length >= before + (s.caught[foeSp] ? 0 : 1) && s.caught[foeSp], 'ほしノートに きろくされる', Object.keys(s.caught));
@@ -299,6 +317,26 @@ async function run() {
     ok(audio.sfxMuted && audio.bgmMuted, '音楽と 効果音の ミュートは 独立', audio);
     ok(audio.suspended && audio.hidden && audio.running && audio.resumed, '非表示で止まり、復帰しても 鈴が 鳴り直さない', audio);
     ok(audio.transition, 'マップの 曲が 切り替わると 前の 鈴は 残らない', audio);
+
+    step('音源取得の遅れ・失敗');
+    const delayed = await E(`(async () => {
+      const a = SM.audio, load = a.loadScore, starts = [], start = AudioBufferSourceNode.prototype.start;
+      let finish;
+      const pending = new Promise(resolve => { finish = resolve; });
+      try {
+        const town = await a.prepare('town');
+        a.buffers.clear();
+        a.loadScore = key => key === 'skyguard' ? pending : Promise.reject(new Error('offline'));
+        AudioBufferSourceNode.prototype.start = function (...args) {
+          if (this.loop && this.buffer !== a.noiseBuf) starts.push(this.buffer.duration);
+          return start.apply(this, args);
+        };
+        a.music('battle'); a.music('cave');
+        finish(town);
+        return await T.until(() => a.cur?.name === 'cave' && a.cur.step > 0, 1500) && starts.length === 0;
+      } finally { a.loadScore = load; AudioBufferSourceNode.prototype.start = start; }
+    })()`);
+    ok(delayed, '旧場面の遅れた曲は鳴らさず、取得に失敗した場面は合成曲で続ける');
 
     ok(b.errors.length === 0, 'JSエラーが 1ども 出ていない', b.errors);
   } catch (e) {

@@ -1,14 +1,29 @@
 (function (SM) {
   'use strict';
-  // すべてWeb Audioで合成する（音声ファイルなし）。携帯ゲーム機風の矩形波・三角波・ノイズ。
-  // 曲も効果音も、このゲームのためにオリジナルで書き下ろしたもの。
+  // BGMは書き下ろしのステレオ音源。鳴き声・効果音・ジングルはWeb Audioで合成する。
   const NOTE = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
   const midi = s => { const m = /^([A-G])([#b]?)(-?\d)$/.exec(s); return 12 * (+m[3] + 1) + NOTE[m[1]] + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0); };
   const hz = n => 440 * Math.pow(2, (n - 69) / 12);
   const QUAL = { '': [0, 4, 7], m: [0, 3, 7], '7': [0, 4, 7, 10], m7: [0, 3, 7, 10] };
   const chord = s => { const m = /^([A-G][#b]?)(m7|m|7)?$/.exec(s); return { root: midi(m[1] + '2'), iv: QUAL[m[2] || ''] }; };
 
-  // 曲：lead は8分音符ごとのトークン（音名 / '-' 伸ばす / '.' 休符）。chords は1小節ごと。
+  // 1小節の秒数と和音。前後に同じ演奏を巻き込んだ余白があり、圧縮時の端を再生しない。
+  const HANDLE = 0.24;
+  const score = (bar, names) => ({ bar, chords: names.split(' ').map(chord) });
+  const SCORES = {
+    lanterns: score(1.8, 'G D Em C Am D G D7 G Bm C G Am B7 Em D7 C G Am Bm C G Am D7'),
+    sunpath: score(1.25, 'D Bm G A F#m Bm Em A7 D Bm G A Bm G A7 D Bm F#m G D Em Bm E A G A F#m Bm Em G A A7 D Bm G A F#m Bm Em A7 G D Em Bm G D A A7'),
+    stardust: score(2.25, 'Em C Am B7 Em G C B7 Am D G B7 C Am B7 B7'),
+    skyguard: score(1.5, 'Dm Bb Gm A7 Dm F Gm A Bb C Dm Dm Gm Bb A A7 F C Dm Bb Gm Dm Eb A Dm C Bb A Gm Bb F A7 Dm Bb C F Gm Dm Bb A7')
+  };
+  // 同じ組曲でも場面ごとに違う楽節から入る（先頭を0とした小節番号）。
+  const CUES = {
+    title: ['lanterns', 0], town: ['lanterns', 8], indoor: ['lanterns', 16],
+    route1: ['sunpath', 0], route2: ['sunpath', 16], ending: ['sunpath', 32],
+    cave: ['stardust', 0], battle: ['skyguard', 0], trainer: ['skyguard', 8], boss: ['skyguard', 24]
+  };
+
+  // file:// や音源を取得できない時の曲とジングル。lead は8分音符ごと（音名 / '-' 伸ばす / '.' 休符）。
   const SONGS = {
     title: { bpm: 108, wave: 'p25', bass: 'r . . . o . . .', drums: '', arp: 1,
       chords: 'C Am F G C Am F G',
@@ -162,6 +177,7 @@
       this.ctx = null; this.sfxOn = true; this.bgmOn = true;
       this.want = null; this.cur = null; this.jingle = null; this.parsed = {};
       this.last = {}; this.paused = false; this.milestoneBus = null;
+      this.buffers = new Map(); this.positions = {};
     }
     get ready() { return !!this.ctx; }
     unlock() {
@@ -187,20 +203,28 @@
         this.timer = setInterval(() => this.tick(), 25);
         if (this.want) this.start(this.want);
       }
-      if (this.ctx.state === 'suspended') this.ctx.resume();
+      if (this.ctx.state === 'suspended' || this.ctx.state === 'interrupted') this.resume();
     }
     suspend() {
       this.paused = true;
       this.cancelMilestone();
-      if (this.ctx && this.ctx.state !== 'closed') this.ctx.suspend();
+      if (this.ctx && this.ctx.state !== 'closed') this.ctx.suspend().catch(e => console.warn('音声の一時停止に失敗', e));
     }
-    resume() { this.paused = false; if (this.ctx && this.ctx.state !== 'closed') this.ctx.resume(); }
+    resume() {
+      this.paused = false;
+      if (this.ctx && this.ctx.state !== 'closed') this.ctx.resume().catch(e => console.warn('音声の再開に失敗', e));
+    }
     setSfx(on) {
       this.sfxOn = on;
       if (!on) this.cancelMilestone();
       if (this.ctx) this.sfxBus.gain.setTargetAtTime(on ? 0.8 : 0, this.ctx.currentTime, 0.02);
     }
-    setBgm(on) { this.bgmOn = on; if (this.ctx) this.bgmBus.gain.setTargetAtTime(on ? 0.42 : 0, this.ctx.currentTime, 0.02); }
+    setBgm(on) {
+      this.bgmOn = on;
+      if (!this.ctx) return;
+      this.bgmBus.gain.setTargetAtTime(on ? 0.42 : 0, this.ctx.currentTime, 0.02);
+      if (on && !this.cur && !this.jingle) this.start(this.want);
+    }
 
     // ---- 発音の部品 ----
     osc(wave, f0, f1, t0, dur, vol, bus, curve) {
@@ -315,7 +339,8 @@
       const bus = this.milestoneBus = c.createGain();
       bus.connect(this.sfxBus);
       const s = this.cur;
-      const { root, iv } = s ? s.p.chords[Math.floor(Math.max(0, s.step - 1) / 8) % s.p.chords.length] : chord('C');
+      const { root, iv } = s?.source ? s.score.chords[Math.floor(this.position(s) / s.score.bar)]
+        : s?.p ? s.p.chords[Math.floor(Math.max(0, s.step - 1) / 8) % s.p.chords.length] : chord('C');
       const t = c.currentTime + 0.015;
       const pitch = root + 36;
       this.osc('triangle', hz(pitch), 0, t, 0.24, 0.17, bus);
@@ -349,18 +374,77 @@
       if (this.jingle) return; // ジングル後に want を流す
       this.start(name);
     }
-    start(name) {
-      if (!name || !SONGS[name]) { this.cur = null; return; }
-      const p = this.parsed[name] || (this.parsed[name] = parse(SONGS[name]));
-      this.cur = { name, song: SONGS[name], p, step: 0, t: this.ctx.currentTime + 0.06 };
+    async loadScore(key) {
+      const response = await fetch('music/' + key + '.mp3', { mode: 'same-origin', redirect: 'error' });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const buffer = await this.ctx.decodeAudioData(await response.arrayBuffer());
+      const { bar, chords } = SCORES[key];
+      if (buffer.duration < HANDLE + bar * chords.length) throw new Error('曲が途中で切れています');
+      return buffer;
     }
-    stop() { this.cancelMilestone(); this.want = null; this.cur = null; this.jingle = null; }
+    prepare(name) {
+      if (!this.ctx || !this.bgmOn || !CUES[name] || location.protocol === 'file:') return null;
+      // 暗転・遭遇演出の間に先読みし、展開した音源は直近2曲だけ保持する。
+      const [key] = CUES[name];
+      const pending = this.buffers.get(key) || this.loadScore(key).catch(e => {
+        console.warn(`${key} の音源を読み込めないため、合成曲を使います`, e);
+        return null;
+      });
+      this.buffers.delete(key);
+      this.buffers.set(key, pending);
+      if (this.buffers.size > 2) this.buffers.delete(this.buffers.keys().next().value);
+      return pending;
+    }
+    position(s) {
+      return (s.offset + this.ctx.currentTime - s.t) % (s.score.bar * s.score.chords.length);
+    }
+    fadeOut() {
+      const s = this.cur;
+      if (!s) return;
+      this.cur = null;
+      const t = this.ctx.currentTime;
+      s.bus.gain.setTargetAtTime(0, t, 0.035);
+      if (s.source) {
+        if (s.key !== 'skyguard') this.positions[s.name] = this.position(s);
+        s.source.stop(t + 0.18);
+      }
+    }
+    async start(name) {
+      this.fadeOut();
+      if (!name || !CUES[name] || !this.bgmOn) return;
+      const c = this.ctx, [key, first] = CUES[name];
+      const s = this.cur = { name, key, score: SCORES[key], bus: c.createGain() };
+      s.bus.connect(this.bgmMix);
+      const buffer = await this.prepare(name);
+      // デコード中に別のマップ、戦闘、ジングルに移った場合は鳴らさない。
+      if (this.cur !== s) return;
+      if (buffer) {
+        const source = s.source = c.createBufferSource();
+        source.buffer = buffer;
+        source.loop = true;
+        source.loopStart = HANDLE;
+        source.loopEnd = HANDLE + s.score.bar * s.score.chords.length;
+        source.connect(s.bus);
+        source.onended = () => s.bus.disconnect();
+        s.offset = this.positions[name] ?? first * s.score.bar;
+        s.t = c.currentTime;
+        s.bus.gain.value = 0;
+        s.bus.gain.setTargetAtTime(1, s.t, 0.025);
+        source.start(s.t, HANDLE + s.offset);
+        return;
+      }
+      this.buffers.delete(key);
+      s.song = SONGS[name];
+      s.p = this.parsed[name] || (this.parsed[name] = parse(s.song));
+      s.step = 0; s.t = c.currentTime + 0.06;
+    }
+    stop() { this.cancelMilestone(); this.want = null; this.fadeOut(); this.jingle = null; }
     jingleOnce(name) {
       if (!this.ctx || this.paused) return;
       this.cancelMilestone();
       const p = this.parsed[name] || (this.parsed[name] = parse(SONGS[name]));
       this.jingle = { name, song: SONGS[name], p, step: 0, t: this.ctx.currentTime + 0.03 };
-      this.cur = null;
+      this.fadeOut();
     }
     tick() {
       if (!this.ctx || this.paused || this.ctx.state !== 'running') return;
@@ -369,7 +453,7 @@
         if (this.play(this.jingle, ahead, this.sfxBus)) { this.jingle = null; if (this.want) this.start(this.want); }
         return;
       }
-      if (this.cur && this.play(this.cur, ahead, this.bgmMix)) this.cur = null;
+      if (this.cur?.p) this.play(this.cur, ahead, this.cur.bus);
     }
     play(s, ahead, bus) {
       const dt = 60 / s.song.bpm / 2;

@@ -178,7 +178,11 @@ test('外部への通信・CDN を使っていない（相対パスのみ）', (
   for (const f of files) {
     if (!/\.(js|html|css)$/i.test(f) || path.relative(root, f).startsWith('tests')) continue;
     const s = fs.readFileSync(f, 'utf8');
-    for (const m of s.matchAll(/(?:src|href)\s*=\s*["'](https?:)?\/\/[^"']+|url\(\s*["']?(https?:)?\/\/|\b(?:fetch|XMLHttpRequest|WebSocket|sendBeacon)\b|@import\s+url|importScripts/g)) hits.push(path.relative(root, f) + ': ' + m[0].slice(0, 40));
+    for (const m of s.matchAll(/(?:src|href)\s*=\s*["'](https?:)?\/\/[^"']+|url\(\s*["']?(https?:)?\/\/|\b(?:fetch|XMLHttpRequest|WebSocket|sendBeacon)\b|@import\s+url|importScripts/g)) {
+      // 同一オリジンに限定した同梱曲の読み込みだけ許可する。
+      if (f === path.join(root, 'js', 'audio.js') && s.startsWith("fetch('music/' + key + '.mp3', { mode: 'same-origin', redirect: 'error' })", m.index)) continue;
+      hits.push(path.relative(root, f) + ': ' + m[0].slice(0, 40));
+    }
   }
   assert.deepEqual(hits, []);
 });

@@ -21,7 +21,7 @@ export async function launch(opt = {}) {
   const proc = spawn(CHROME, [
     '--headless=new', '--remote-debugging-port=0', `--user-data-dir=${dir}`,
     '--no-first-run', '--no-default-browser-check', '--mute-audio', '--disable-extensions',
-    '--autoplay-policy=no-user-gesture-required', `--window-size=${opt.width || 480},${opt.height || 900}`, 'about:blank'
+    `--window-size=${opt.width || 480},${opt.height || 900}`, 'about:blank'
   ], { stdio: 'ignore' });
   let port = 0;
   for (let i = 0; i < 100 && !port; i++) {

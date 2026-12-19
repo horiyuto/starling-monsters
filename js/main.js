@@ -166,9 +166,13 @@
     addEventListener('resize', fit);
     addEventListener('orientationchange', fit);
     if (globalThis.ResizeObserver) new ResizeObserver(fit).observe(cv.parentElement);
-    document.addEventListener('visibilitychange', () => {
-      if (document.hidden) { SM.input.releaseAll(); world.dismissMilestone(); A().suspend(); } else A().resume();
-    });
+    // タッチでは pointerdown でなく pointerup が音声解禁の操作になる端末もある。
+    document.addEventListener('pointerup', () => A().unlock());
+    const pause = () => { SM.input.releaseAll(); world.dismissMilestone(); A().suspend(); };
+    const resume = () => { if (!document.hidden && A().paused) A().resume(); };
+    document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); else resume(); });
+    addEventListener('pagehide', pause);
+    addEventListener('pageshow', resume);
     SM.setScene(title);
     A().music('title');
     SM.start();

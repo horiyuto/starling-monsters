@@ -179,6 +179,7 @@
   }
 
   async function load(id, x, y, dir) {
+    A().prepare(SM.MAPS[id].music);
     await SM.fadeTo(1, 180);
     setMap(id, x, y, dir);
     grace = Math.max(grace, 2);
@@ -227,6 +228,7 @@
 
   // ---------- 野生との遭遇 ----------
   async function wildEncounter(cave) {
+    A().prepare('battle');
     A().music(null);
     A().sfx('encounter');
     await SM.flash(2, fast() ? 30 : 110, '#fff');
